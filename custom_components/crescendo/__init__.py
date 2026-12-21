@@ -6,7 +6,12 @@ from homeassistant.components import frontend,panel_custom,websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
-import voluptuous as vol
+from homeassistant.components.websocket_api.messages import BASE_COMMAND_MESSAGE_SCHEMA
+# HA's native schema validator changed after 2025.12; match the running Core.
+if type(BASE_COMMAND_MESSAGE_SCHEMA).__module__.startswith('probatio'):
+    import probatio as vol
+else:
+    import voluptuous as vol
 from .runtime import Runtime
 DOMAIN="crescendo"
 PANEL="crescendo"
