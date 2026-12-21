@@ -1,22 +1,15 @@
-# Configuration, operations and troubleshooting
+# Crescendo user guide
 
-Initial owner-testing release. Make a Home Assistant backup before installation.
+Install/update via the existing public custom repository in Marketplace/HACS, restart HA, then open Crescendo from the sidebar. No additional dashboard is required.
 
-1. Follow the README custom repository workflow.
-2. Use Settings → Players to select media players. Set logical systems only after selecting all participating devices. Use explicit per-player maximum volume and fixed-output flags where needed.
-3. The top player search includes configured idle players. Click a player card to expand. Select Focus player to pin a larger presentation; use Remove focus to return. Only expanded or focused presentations have seeking controls. Unsupported actions are hidden.
-4. The Mixer can be opened from Players or its own view. Individual vertical faders target existing players. Master volume uses the configured adjustment mode and caps each player at its limit. Mute-all requires explicit confirmation. Device reports remain authoritative.
-5. Native groups use integration capabilities. Inferred groups are visual only; control individual members if transport is not shared. Presets are explicit commands, not background sync. To start an existing Music Assistant favorite with a preset, select a compatible member and Choose favorite.
-6. History includes media sessions when configured collection is enabled, even when no frontend is open. Use date, media and player filters; export CSV or delete completed records. Clearing history is irreversible. A Home Assistant backup is recommended before destructive operations.
-7. Genius lyrics need the optional Genius Lyrics integration and the appropriate associated sensor selected in Settings → Players. Select Lyrics on an expanded player. No synchronized timing is invented. Echo commands appear only on detected compatible Alexa Media Player hardware; acknowledgement indicates submission, not execution.
-8. The first native sidebar opening attempts to create a dedicated dashboard if its path is free. Save settings before manual installation or updating. Back up the configuration first; use the existing dashboard backup to restore if needed. Do not attempt to overwrite unrelated dashboard paths.
+- **Players:** Select players in Settings, confirm, arrange and save. Two independent checkboxes govern appearance on the main page and mixer. Removing enrollment retains settings and history. Pin from a compact card; focus from the popup. The popup supports transport, artwork expansion/minimization, lyrics with return, queue, source, Echo commands and groups as capabilities allow.
+- **Appearance:** choose Classic Foxy FM, Artwork gradient, Full artwork or Blurred artwork globally or per player. Preview the selected mode.
+- **Mixer:** scroll horizontally for more channels. Click names to open controls. Missing supported volumes are unknown, not zero; refresh in the background or manually. Group adjustment modes act only on known adjustable volumes. Device service acceptance does not confirm physical playback.
+- **History:** newest first with date groups, cached artwork when available, filters, CSV, individual action menus and clear under History and privacy. Shared history cannot be destructively shortened without agreement.
+- **Genius:** get the optional integration at https://github.com/robert-alfaro/genius-lyrics, install and configure to monitor the player. If association is ambiguous or unavailable, select a sensor override in advanced player settings. Crescendo never guesses based on similar names.
 
-## Problems to check
+## Upgrade / rollback
 
-- A player is missing: confirm it exists and is enabled in HA's entity registry, then search Settings and select it. Unavailable players are labeled and cannot receive commands.
-- Volume doesn't match: confirm the upstream player reports volume changes in Home Assistant, check fixed/maximum settings, and wait for state feedback.
-- Lyrics unavailable: confirm the optional integration, sensor mapping, current artist/title, and Genius provider result. Plain lyrics only.
-- Artwork lacks extracted colors: upstream CORS/privacy controls or missing artwork can cause Foxy FM fallback.
-- Queue not present: no supported universal queue API exists; view and edit only where the upstream integration exposes supported queue capabilities.
-- Dashboard conflict: choose a new hyphenated path; Crescendo does not replace an unrelated dashboard.
-- App installation/update: confirm the version and files in Marketplace then restart. A missing integration may require frontend refresh. No private repository token is needed for the public URL.
+0.1.0 settings are migrated on load; legacy enrolled players keep their registry identities, order, pins, names and settings, and default to both views. Old card background maps to the corresponding coordinated mode, legacy artwork color flags without a background map to Artwork gradient. The old dashboard path is removed from active preferences; no existing dashboard or Lovelace resource is deleted. A private HA storage backup (`.storage/crescendo.settings.v1-backup`) is created before writing upgraded settings. Back up HA before updating. If rollback is necessary, stop HA, preserve the current settings and history database, restore the pre-upgrade HA backup or copy the v1 backup's data into the prior settings storage file using a trusted administrator, install 0.1.0, and restart. The journal schema remains compatible; 0.2 adds separate thumbnail tables. Never delete the journal when uninstalling Crescendo.
+
+Old dashboard links can be replaced with /crescendo/players, /crescendo/mixer, /crescendo/history or /crescendo/settings. Review any obsolete dashboard, preserving user-added content before manually removing it.

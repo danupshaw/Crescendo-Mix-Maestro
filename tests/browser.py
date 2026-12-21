@@ -8,7 +8,7 @@ server=subprocess.Popen([sys.executable,"-m","http.server","8765","--bind","127.
 try:
  time.sleep(.4)
  with sync_playwright() as p:
-  browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=["--no-sandbox"])
+  engine=os.environ.get("BROWSER_ENGINE","chromium");browser=getattr(p,engine).launch(**({"executable_path":os.environ.get("CHROMIUM_PATH"),"args":["--no-sandbox"]} if engine=="chromium" else {}))
   errors=[]
   def go(viewport,name,query="",full=True):
    page=browser.new_page(viewport={"width":viewport[0],"height":viewport[1]},device_scale_factor=1)
@@ -20,11 +20,14 @@ try:
    assert page.locator("crescendo-app .shell").evaluate("(x)=>x.scrollWidth<=x.clientWidth+1"),(name,"shell overflow")
    over=page.locator("crescendo-app .player").evaluate_all("(els)=>els.filter(x=>x.scrollWidth>x.clientWidth+2).length")
    assert not over,(name,"player overflow",over)
+   assert page.locator("crescendo-app input[type=date]").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().width<=x.parentElement.getBoundingClientRect().width+1)")
+   if name=="mobile-mixer":
+    assert page.locator("crescendo-app .channel").evaluate_all("(els)=>els.slice(0,5).every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+2)"),"five channel target"
    bad=page.locator("crescendo-app button:not(.open)").evaluate_all("""els=>els.filter(x=>{const s=getComputedStyle(x);const r=x.getBoundingClientRect();return r.width>0&&r.height>0&&(Number.parseFloat(s.borderTopLeftRadius)<Math.min(r.width,r.height)/2-1&&s.borderTopLeftRadius!=='50%')}).map(x=>x.textContent)""")
    assert not bad,(name,"button geometry",bad)
-   page.screenshot(path=str(ROOT/"docs/screenshots"/(name+".png")),full_page=full)
+   page.screenshot(path=str(ROOT/"docs/screenshots"/((engine+"-" if engine!="chromium" else "")+name+".png")),full_page=full)
    return page
-  for size,name,q in [((1440,900),"desktop-light",""),((1280,800),"tablet-landscape","theme=dark"),((800,1280),"tablet-portrait","theme=light"),((390,844),"mobile","theme=dark"),((1440,900),"artwork-responsive","theme=dark&mode=artwork"),((390,844),"mobile-mixer","view=mixer&theme=dark"),((1280,800),"mixer","view=mixer"),((1024,768),"history","view=history"),((390,844),"settings-mobile","view=settings"),((1000,700),"credits","view=credits")]:
+  for size,name,q in [((1440,900),"desktop-light",""),((1340,800),"tablet-landscape","theme=dark"),((800,1340),"tablet-portrait","theme=light"),((390,844),"mobile","theme=dark"),((844,390),"mobile-landscape","theme=light"),((320,650),"narrow","theme=dark"),((1440,900),"artwork-responsive","theme=dark&mode=artwork"),((390,844),"mobile-mixer","view=mixer&theme=dark"),((1280,800),"mixer","view=mixer"),((1024,768),"history","view=history"),((390,844),"settings-mobile","view=settings"),((1000,700),"credits","view=credits")]:
    page=go(size,name,q);page.close()
   page=go((800,1000),"popup-base","theme=dark")
   assert page.locator("crescendo-app .player .progress").count()==0,"compact progress visible"
@@ -32,6 +35,14 @@ try:
   page.locator("crescendo-app dialog[open]").wait_for()
   assert page.locator("crescendo-app dialog .progress").count()==1
   page.screenshot(path=str(ROOT/"docs/screenshots/expanded-player.png"))
+  page.locator('crescendo-app dialog button[data-action="art-full"]').click()
+  assert page.locator("crescendo-app .art-mode").count()==1
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-art-expanded.png")))
+  page.locator('crescendo-app dialog button[data-action="art-full"]').click()
+  assert page.locator("crescendo-app .expanded").count()==1
+  page.locator('crescendo-app dialog button[data-action="lyrics"]').click()
+  page.locator("crescendo-app .lyric-content").wait_for()
+  page.locator('crescendo-app button[data-action="lyrics-back"]').click()
   page.keyboard.press("Escape");assert page.locator("crescendo-app dialog[open]").count()==0
   group=page.locator('crescendo-app .player[data-card-id^="group:"] button[data-action=open]')
   assert group.count()==1
@@ -40,6 +51,7 @@ try:
   page.locator("crescendo-app .player button[data-action=open]").first.click()
   page.locator('crescendo-app dialog button[data-action="focus"]').click()
   assert page.locator("crescendo-app .player.focused").count()==1
+  page.keyboard.press("Escape")
   page.locator('crescendo-app button[data-action="unfocus"]').click()
   assert page.locator("crescendo-app .player.focused").count()==0
   page.evaluate("fixture.changeVolume('studio-fixture', .63)")
@@ -52,8 +64,22 @@ try:
   page.wait_for_timeout(300)
   assert page.evaluate("fixture.commands.some(x=>x.action==='move'&&x.item==='item-2')")
   page.screenshot(path=str(ROOT/"docs/screenshots/queue.png"))
-  page.keyboard.press("Escape")
+  page.keyboard.press("Escape");page.keyboard.press("Escape")
   page.locator('crescendo-app button[data-action="nav"][data-id="settings"]').click()
+  section=page.locator('crescendo-app details[data-section="Players"]')
+  section.locator("summary").first.click()
+  page.evaluate("fixture.changeVolume('studio-fixture', .51)")
+  page.wait_for_timeout(400)
+  assert section.get_attribute("open") is None
+  section.locator("summary").first.click()
+  page.locator('crescendo-app button[data-action="enroll-open"]').click()
+  page.locator("crescendo-app dialog input[data-enroll]").first.uncheck()
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-enroll.png")))
+  page.locator('crescendo-app dialog button[data-action="close"]').last.click()
+  assert page.locator("crescendo-app .selected-player").count()==8
+  page.locator('crescendo-app button[data-action="arrange-open"]').click()
+  page.locator('crescendo-app dialog button[data-action="arrange-down"]').first.click()
+  page.locator('crescendo-app dialog button[data-action="arrange-done"]').click()
   page.locator('crescendo-app summary').filter(has_text="Speaker group presets").click()
   page.locator('crescendo-app summary').filter(has_text="Evening listening").click()
   member=page.locator("crescendo-app .preset-member").filter(has=page.locator("input[type=number]")).first

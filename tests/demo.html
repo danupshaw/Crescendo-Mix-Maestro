@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crescendo synthetic fixture</title><style>html,body{margin:0;padding:0;height:100%;background:#fff9f2}crescendo-app{height:100%}</style></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Crescendo synthetic fixture</title><style>html,body{margin:0;padding:0;height:100%;background:#fff9f2}crescendo-app{height:100%}</style></head>
 <body><crescendo-app></crescendo-app>
 <script type="module">
 import "../custom_components/crescendo/frontend/crescendo.js";
 const params=new URL(location.href).searchParams;
 const now=Date.now()/1000;
-const base={state:"playing",name:"Player",area:"Studio",category:"Music",platform:"fixture",icon:"speaker",visible:true,pinned:false,order:1,maximum:100,appearance:{background:"classic",accent:"fixed",border:"fixed",glow:"fixed"},caps:["play","pause","seek","volume","mute","previous","next","shuffle","repeat","source","group","replay"],volume:.42,muted:false,position:42,position_at:now,state_since:now-50,repeat:"off",shuffle:false,sources:["Input A","Input B"],members:[],echo:false,queue:false,title:"Evening Reverie",artist:"The Sample Ensemble",album:"An Original Fixture",media_type:"music",media_id:"fixture:track:a",source:"Input A",duration:240};
+const base={state:"playing",name:"Player",area:"Studio",category:"Music",platform:"fixture",icon:"speaker",visible:true,main:true,mixer:true,pinned:false,order:1,maximum:100,appearance:{background:"classic",accent:"fixed",border:"fixed",glow:"fixed"},caps:["play","pause","seek","volume","mute","previous","next","shuffle","repeat","source","group","replay"],volume:.42,muted:false,position:42,position_at:now,state_since:now-50,repeat:"off",shuffle:false,sources:["Input A","Input B"],members:[],echo:false,queue:false,title:"Evening Reverie",artist:"The Sample Ensemble",album:"An Original Fixture",media_type:"music",media_id:"fixture:track:a",source:"Input A",duration:240};
 const art=i=>"/tests/fixtures/art-"+i+".png";
 const players=[
  {...base,id:"studio-fixture",name:"Studio Speaker",artwork:art(0),volume:.42,area:"Studio",echo:true,queue:true,favorites:true},
@@ -14,18 +14,18 @@ const players=[
  {...base,id:"terrace-fixture",name:"Terrace Speakers",artwork:art(2),volume:.22,area:"Terrace",title:"Blue Haze",artist:"Example Trio",media_id:"fixture:track:c",position:42,appearance:{...base.appearance,background:"blur",accent:"artwork"}},
  {...base,id:"screen-fixture",name:"Media Room TV",artwork:art(3),icon:"tv",category:"TV",area:"Media Room",title:"The Sample Documentary",artist:"Episode 3",media_type:"video",media_id:"fixture:video:d",duration:3600,state:"paused",volume:.55,echo:false},
  {...base,id:"idle-fixture",name:"Guest Speaker",artwork:"",state:"idle",title:"",artist:"",album:"",area:"Guest Room",volume:.16},
- {...base,id:"offline-fixture",name:"Portable Speaker",artwork:"",state:"unavailable",title:"",artist:"",album:"",caps:[],volume:null,area:"Patio"},
- {...base,id:"fixed-fixture",name:"Fixed Output",state:"idle",title:"",artist:"",album:"",caps:["play","pause"],volume:null,area:"Rack",artwork:""}
+ {...base,id:"offline-fixture",name:"Portable Speaker",volume_status:"unavailable",artwork:"",state:"unavailable",title:"",artist:"",album:"",caps:[],volume:null,area:"Patio"},
+ {...base,id:"fixed-fixture",name:"Fixed Output",volume_status:"fixed",state:"idle",title:"",artist:"",album:"",caps:["play","pause"],volume:null,area:"Rack",artwork:""}
 ];
 players[0].appearance.background=params.get("mode")||"classic";
-const settings={players:Object.fromEntries(players.map(p=>[p.id,{visible:true}])),theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
-const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
+const settings={players:Object.fromEntries(players.map(p=>[p.id,{visible:true,main:true,mixer:true,order:players.indexOf(p)}])),card_appearance:"classic",theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
+const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 let revision=0,subscribers=[],commands=[];window.fixture={players,settings,commands,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
 const app=document.querySelector("crescendo-app");
 app.setConfig({view:params.get("view")||"players"});
 app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscribers.push(fn);return()=>subscribers=subscribers.filter(x=>x!==fn)}},async callWS(msg){
  const p=msg.payload||{};
- if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.1.0"});
+ if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.2.0"});
  if(msg.op==="history")return history;
  if(msg.op==="queue")return {queue_id:"queue-fixture",items:[{id:"item-1",name:"Original track"},{id:"item-2",name:"Second original track"}],current_id:"item-1",offset:0,total:2,actions:["play","remove","move"]};
  if(msg.op==="queue_edit"){commands.push(p);return {submitted:true}}
@@ -34,7 +34,9 @@ app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscri
  if(msg.op==="lyrics")return {status:"available",lyrics:"Original test verse\nA quiet room, an open sky\nA melody goes drifting by\n\nA gentle sound, a shining light\nThe music fills the evening bright."};
  if(msg.op==="command"){commands.push(p);const target=players.find(x=>x.id===p.id);if(target&&p.action==="volume")target.volume=p.value;subscribers.forEach(f=>f());return {submitted:true}}
  if(msg.op==="group_volume"){commands.push(p);return p.ids.map(id=>({id,submitted:true}))}
- if(msg.op==="save"){Object.assign(settings,p.settings);revision++;return {settings,revision,players}}
+ if(msg.op==="pin"){settings.players[p.id].pinned=p.pinned;players.find(x=>x.id===p.id).pinned=p.pinned;revision++;return {settings,revision,players}}
+ if(msg.op==="refresh_volume")return p.ids;
+ if(msg.op==="save"){Object.assign(settings,p.settings);for(const x of players)Object.assign(x,settings.players[x.id]||{});revision++;return {settings,revision,players}}
  return [];
 }};
 </script></body></html>

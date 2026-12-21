@@ -3,19 +3,19 @@
 # Crescendo
 **Whole-home media orchestration**
 
-Target version: 0.1.0
+Target version: 0.2.0
 
-## Crescendo 0.1.0 — initial owner-testing release
+## Crescendo 0.2.0 — interface and reliability
 
-**First installation:** add the public repository to HACS/Marketplace as an Integration, download 0.1.0, restart Home Assistant, and add Crescendo in Devices & services.
+**Update:** Back up Home Assistant, update Crescendo through its existing custom repository, restart, and open Crescendo in the sidebar. A previously installed Crescendo Lovelace dashboard is no longer needed; it is not deleted automatically.
 
-- Registry-backed media player selection, playback controls, logical systems, groups and whole-home volume mixer.
-- Music Assistant queue selection, removal and reordering when the installed provider exposes the required capabilities; group presets can start a saved Music Assistant favorite.
-- Private SQLite playback history with filtering, CSV export, retention and shared collector lifecycle. Foxy FM is unchanged.
-- Dedicated native sidebar plus automatic creation of a dedicated Lovelace dashboard on first open, if its path is unused and Lovelace storage resources are supported. Manual installation/recovery remains available.
-- Original approved light/dark fox artwork and local appearance settings.
+- Selected-player enrollment, independent main-page/mixer participation, accessible arrangement, coordinated appearance modes, immediate pinning and independent focus.
+- Compact transport and Echo controls, in-popup artwork and lyrics modes, automatic Genius association where the installed provider exposes its monitored player.
+- Console faders, five-channel target on portrait mobile screens, known/unknown/fixed/unsupported volume states, selective rate-limited refresh.
+- Recent artwork-led history, collapsible filters, compact action menus and bounded local artwork thumbnails for newly observed playback.
+- Non-destructive migration of 0.1.0 preferences, with a private rollback backup; history remains in the existing shared journal.
 
-**Validation status:** intended for hands-on owner testing, not a claim of production or physical-device certification. Queue, favorite, Echo, Genius, native groups, Home Assistant Companion App, Floating Nav Bar and live Marketplace install/update behavior must still be confirmed on the target installation. No default catalog submission.
+Live hardware, Companion App, and Marketplace update behavior require owner acceptance. No default catalog submission.
 
 Crescendo is a central control surface for existing Home Assistant media players. Bring music, television, receivers and whole-home audio together, see what is playing, control compatible players, and keep a private listening and viewing journal. Crescendo complements Music Assistant rather than competing with it.
 
@@ -45,7 +45,7 @@ Crescendo excludes sleep timers, bass/treble, equalizers, audio processing, musi
 - Whole-home mixer with vertical faders and relative, proportional or equal master adjustments.
 - Local versioned SQLite playback journal with filters, retention, CSV, record deletion and supported replay.
 - Optional existing Genius Lyrics and Alexa Media Player integration support.
-- Dedicated sidebar and managed Lovelace view installation; configuration backups.
+- Native sidebar application with independently addressable views; configuration backups.
 
 ## Requirements and installation
 
@@ -65,17 +65,21 @@ The repository is public, but intentionally not submitted to the default HACS ca
 7. Restart Home Assistant when requested.
 8. Navigate to **Settings → Devices & services → Add integration**.
 9. Search for **Crescendo**.
-10. Complete the configuration flow. Open the Crescendo sidebar, select your players, and save. First opening attempts to create the dedicated Lovelace dashboard if its path is free; manual install and recovery are available under Settings → Dashboard installation.
+10. Complete the configuration flow. Open the Crescendo sidebar, choose Settings → Players → Select players, confirm the selection and save.
 
 Follow the [HACS custom repository guide](https://www.hacs.dev/docs/faq/custom_repositories/). Ordinary public repository access requires no additional repository token or invitation. The normal Marketplace/HACS platform setup still applies. The live installation/update path remains an owner acceptance check.
 
 ## Configuration and operation
 
-Open the sidebar and select Settings. Expand Players, select participating entities, and optionally set names, categories, order, pinned status, volume limits and appearance overrides. Save changes. Select a player from the persistent search box even if it is idle; a compact card opens expanded controls. Focus is manual. History collection can be disabled separately.
+Open the sidebar and select Settings. Use Select players to enroll several players at once, then set independent main-page and whole-house mixer participation. Arrange players by dragging or using the up/down buttons. Choose a global or per-player coordinated Card appearance, with a preview. Compact thumbtacks pin players; the expanded popup thumbtack independently focuses them. Artwork and lyrics expand within the player popup and return to its controls.
 
-Create logical systems by assigning metadata/transport, volume and power roles. Create and explicitly apply group presets; incompatible integrations may not group. Matching playback is only a display association. Use mixer controls for adjustable devices; fixed-volume and unavailable players cannot be sent unsupported absolute-volume commands.
+Create logical systems by assigning metadata/transport, volume and power roles. Create and explicitly apply group presets; incompatible integrations may not group. Matching playback is only a display association. Mixer volume is cache-first: missing supported values are refreshed selectively using Home Assistant, with two concurrent requests, a five-minute per-player cooldown and timeouts. Unknown values are not zero and do not contribute to the master. Use the manual refresh icon if needed. Fixed volume and unsupported are distinct.
 
-The proposed dedicated dashboard path is `/crescendo-media` (HA storage dashboard paths require a hyphen). Views are players, mixer, history, settings and credits. Settings are local to your HA instance rather than the browser.
+History loads recent records automatically; filters apply across stored records, CSV export remains available, deletion is in record menus, and Clear history is in Settings. New history artwork is captured from the current native media-player image API, checked against playback identity, deduplicated and bounded to 64 MiB. Missing, expired or unavailable images use fallback artwork; old transient URLs are not reused as historical covers.
+
+Crescendo uses the native sidebar at `/crescendo`; links to `/crescendo/players`, `/crescendo/mixer`, `/crescendo/history` and `/crescendo/settings` remain supported. The old Lovelace installer is removed; previously created dashboards are left untouched. Review Dashboards in HA and remove the duplicate manually only after checking for user-created content. Standalone cards remain on the roadmap.
+
+Genius Lyrics is optional. [Install Genius Lyrics](https://github.com/robert-alfaro/genius-lyrics) as a custom integration, restart and configure it to monitor the relevant player. Crescendo uses the live monitored entity reference from Genius 0.3.x when available, otherwise prompts for a registry-backed manual sensor override.
 
 See the [user and troubleshooting guide](docs/USER-GUIDE.md), [architecture](docs/ARCHITECTURE.md), [history decision record](docs/HISTORY-ADR.md), [Foxy FM adoption plan](docs/FOXY-FM-ADOPTION.md), and [verification gates](docs/RELEASE-READINESS.md).
 
@@ -89,12 +93,12 @@ Synthetic browser fixtures are in `tests/demo.html`; verification workflow artif
 
 ## Known limitations
 
-Media-player features vary by upstream integration. Generic HA does not define a universal queue editing API. Music Assistant queue operations are enabled only when the provider exposes the necessary actions/SDK. Reorder relies on the installed Music Assistant client move operation; unsupported integrations remain read-only or hide queue controls. Plain lyrics require an associated Genius Lyrics sensor; no fabricated lyric timing is used. External artwork palettes depend on browser image access. Inferred groups can be ambiguous and do not perform transport synchronization. Unobserved downtime is never counted as listening.
+Media-player features vary by upstream integration. Generic HA does not define a universal queue editing API. Music Assistant queue operations are enabled only when the provider exposes the necessary actions/SDK. Reorder relies on the installed Music Assistant client move operation; unsupported integrations remain read-only or hide queue controls. Plain lyrics require an associated Genius Lyrics sensor; automatic association depends on the provider exposing its live monitored player; no fabricated lyric timing is used. External artwork palettes depend on browser image access. Inferred groups can be ambiguous and do not perform transport synchronization. Unobserved downtime is never counted as listening.
 
 ## Credits and licenses
 
 Project and mascot: Dan Upshaw. Crescendo is MIT licensed.
-- [Foxy FM](https://github.com/danupshaw/Foxy-FM) — design heritage; historical private source inspected only for design tokens and architecture, not redistributed.
+- [Foxy FM](https://github.com/danupshaw/Foxy-FM) — design heritage; design heritage.
 - [Semper Sentinel](https://github.com/danupshaw/Semper-Sentinel) — discovery, panel and configuration inspiration.
 - [Bubble Card](https://github.com/Clooos/Bubble-Card) by Clooos — artwork visual inspiration (MIT).
 - [Maxi Media Player](https://github.com/punxaphil/maxi-media-player) — media grouping/queue inspiration (Apache-2.0).

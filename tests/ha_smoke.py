@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)
-        with zipfile.ZipFile(ROOT/"dist/crescendo-0.1.0.zip") as archive:archive.extractall(path)
+        with zipfile.ZipFile(ROOT/"dist/crescendo-0.2.0.zip") as archive:archive.extractall(path)
         (path/"configuration.yaml").write_text("homeassistant:\n  name: Crescendo fixture\nhttp:\n  server_port: 18123\nfrontend:\nlovelace:\n")
         hass=await bootstrap.async_setup_hass(RuntimeConfig(config_dir=tmp))
         assert hass is not None
@@ -23,7 +23,7 @@ async def main():
             entry=result["result"]
             assert entry.state.value=="loaded",entry.state
             data=hass.data["crescendo"]
-            assert data["version"]=="0.1.0"
+            assert data["version"]=="0.2.0"
             runtime=data["runtime"]
             registry=er.async_get(hass)
             entity=registry.async_get_or_create("media_player","fixture","speaker",suggested_object_id="fixture_speaker")
@@ -32,8 +32,12 @@ async def main():
             settings=runtime.snapshot()["settings"]
             settings["players"][entity.id]={"visible":True,"maximum":60,"name":"Fixture speaker"}
             await runtime.save(settings,runtime.revision)
-            assert await runtime.claim_dashboard_setup()
-            assert not await runtime.claim_dashboard_setup()
+            assert await runtime.pin(entity.id,True)
+            assert runtime.inventory()[entity.id]["pinned"]
+            assert runtime.inventory()[entity.id]["main"] and runtime.inventory()[entity.id]["mixer"]
+            hass.states.async_set(entity.entity_id,"playing",{**attrs,"volume_level":None})
+            assert runtime.inventory()[entity.id]["volume_status"]=="unknown" and "volume" in runtime.inventory()[entity.id]["caps"]
+            hass.states.async_set(entity.entity_id,"playing",attrs)
             calls=[]
             async def volume(call):calls.append(call.data)
             hass.services.async_register("media_player","volume_set",volume)
@@ -57,7 +61,7 @@ async def main():
             runtime=data["runtime"]
             assert runtime.owner is other
             assert runtime.inventory()[entity.id]["visible"] and runtime.owner.engine.query()
-            assert not await runtime.claim_dashboard_setup()
+            assert runtime.inventory()[entity.id]["pinned"]
             await release_owner(hass,"second_fixture",other)
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert "runtime" not in data

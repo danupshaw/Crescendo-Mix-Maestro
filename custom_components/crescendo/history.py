@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from . import art_cache
 from .model import same_track,inferred_pair,native_pair,position,clean,number
 API_VERSION=1
 SCHEMA_VERSION=1
@@ -51,6 +52,7 @@ class HistoryEngine:
             CREATE TABLE IF NOT EXISTS journal_consumers(name TEXT PRIMARY KEY);
             PRAGMA user_version=1;
             """)
+            art_cache.install(self.db)
             # A crash/restart cannot establish continued listening during downtime.
             self.db.execute("UPDATE sessions SET ended=last_tick,playing_count=0 WHERE ended IS NULL")
             self.db.execute("DELETE FROM observations")
@@ -168,7 +170,7 @@ class HistoryEngine:
             result=[]
             for row in rows:
                 item=dict(row);item["players"]=[dict(x) for x in self.db.execute("SELECT player,name,area FROM participants WHERE session_id=? ORDER BY player",(row["id"],))]
-                item.pop("imported_key",None)
+                item.pop("imported_key",None);item["artwork_cached"]=bool(self.db.execute("SELECT 1 FROM session_artwork WHERE session_id=?",(row["id"],)).fetchone())
                 result.append(item)
             return result
     def export_csv(self,**filters):
@@ -189,15 +191,16 @@ class HistoryEngine:
         return out.getvalue()
     def prune(self,days,now=None):
         cutoff=(time.time() if now is None else now)-int(days)*86400
-        with self.lock,self.db:return self.db.execute("DELETE FROM sessions WHERE ended IS NOT NULL AND ended<?",(cutoff,)).rowcount
+        with self.lock,self.db:
+            count=self.db.execute("DELETE FROM sessions WHERE ended IS NOT NULL AND ended<?",(cutoff,)).rowcount;art_cache.trim(self.db);return count
     def delete(self,sid):
         with self.lock,self.db:
             # An active session remains collectible; deleting it is not silently reverted.
             if any(s==sid for s,_ in self.active.values()):raise ValueError("End playback before deleting this active session.")
-            return self.db.execute("DELETE FROM sessions WHERE id=?",(sid,)).rowcount
+            count=self.db.execute("DELETE FROM sessions WHERE id=?",(sid,)).rowcount;art_cache.trim(self.db);return count
     def clear(self):
         with self._transaction():
-            self.db.execute("DELETE FROM sessions")
+            self.db.execute("DELETE FROM sessions");art_cache.trim(self.db)
             self.active.clear()
     def import_legacy(self,rows):
         """Idempotently import metadata only; unknown listening length remains zero/unknown."""

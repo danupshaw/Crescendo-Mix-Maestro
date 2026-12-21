@@ -1,19 +1,9 @@
-# Release verification and owner acceptance
+# 0.2.0 verification and acceptance
 
-Target: 0.1.0, first numbered owner-testing release. The owner authorized continuation through publication after discussing the distinction between automated tests and live hardware acceptance. This is not a production certification.
+Standards 1.6.0, current commit ac0b15d1a8a7c7b00df5b00d4ad7415c7c13938f. Prior released baseline 51e948da3b4b8c23025e4f16971bd10da83567ea. Automated gates run on the exact branch and merged release commit: Python, package/hash/version checks, Chromium and WebKit responsive fixtures, real Core 2025.12.0 and 2026.12.2 clean installation and populated upgrade from released 0.1.0. See workflow for exact results.
 
-## Evidence and safeguards
+Root causes: background snapshot rendering replaced details DOM and reasserted default-open sections; now explicit open AND closed state is preserved, and unrelated state updates do not rebuild Settings. Native date inputs, flex minimum widths and scroll containers caused clipping; shared responsive sizing, intentional horizontal scrolling, section padding and safe-area CSS replace the previous layout. Volume capability no longer depends on a currently reported number. Cache-first refresh uses the native update_entity service for eligible enrolled mixer players, at most two in parallel, 12 per request, five-minute dedupe, per-device timeout.
 
-- Shared standards 1.6.0 at `ac0b15d1a8a7c7b00df5b00d4ad7415c7c13938f` retrieved at current main; same revision as foundation.
-- Approved originals verified byte-for-byte against repository artwork hashes; no private household identifiers or secrets are included.
-- Foundation GitHub Actions run 50856404299 successfully ran the original unit, package, JS syntax, and synthetic Chromium checks. Downloaded original synthetic UI screenshots reviewed; not real hardware.
-- Release workflow executes unit tests, syntax/package validation, isolated real Core smoke test, and desktop/tablet/mobile synthetic browser checks before publication. The run and its artifacts are the authoritative current test evidence.
-- History is retained on unload, shared ownership is protected across restart, and cross-consumer destructive pruning is suspended until shared retention policy is approved. No Foxy FM modification.
-- Dedicated Lovelace creation occurs automatically on the first native sidebar open; existing paths are not touched automatically. Manual installation backs up owned dashboards and checks conflicts. Unsupported YAML resources leave the native sidebar available.
-- Music Assistant actions use existing installed service and SDK capability; no separate authentication or custom transport. Favorite references must still be present in the provider's favorite library to play. Unsupported actions are hidden or fail safely.
+Genius 0.3.x source exposes a live monitored entity reference on the sensor object. Adapter checks exact target, registry identity and durable previously seen binding; provider changes or ambiguity fall back to explicit override. Provider-managed associations may need repair if the upstream integration doesn't track media-player renames. No credentials or direct provider scraping. Artwork is collected via native media-player image API with matching track identity before and after, bounded deduplicated thumbnails, additive DB tables and fallback for unavailable artwork. Old records remain; no retroactive art guessing.
 
-## Remaining live validation
-
-Actual target HA Marketplace installation/update and UI version, real physical group/volume/queue commands, Genius retrieval and Echo execution, actual Companion App/layout and Floating Nav Bar interaction remain pending. Test with selected noncritical players first and use a HA backup. There is no prior distributed version; populated reload/identity continuity is exercised in the isolated Core fixture rather than claiming a Marketplace upgrade.
-
-Native provider capabilities and supported APIs vary. Dedicated independent distribution of the reusable history package and integrating Foxy FM are a future separately authorized project; the engine and HA owner are now separate, reusable modules. The current API does not require Foxy FM to be installed and preserves records between consumer unloads. No general default-catalog submission.
+Previous dashboard installation no longer runs; existing dashboards left intact. Native panel and legacy view compatibility remain. Migration saves a private pre-upgrade settings backup; journal data is not replaced. Browser fixtures are not actual iPhone/Lenovo Companion App or hardware acceptance. Live Marketplace update, Echo/cloud refresh, Genius matching and actual device playback remain unverified until owner testing.

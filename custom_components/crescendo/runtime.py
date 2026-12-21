@@ -12,20 +12,20 @@ from homeassistant.core import callback, Context
 from homeassistant.helpers import entity_registry as er, device_registry as dr, area_registry as ar
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval,async_call_later
-from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art
+from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status
 from .journal_owner import acquire_owner,release_owner
+from .preferences import migrate,appearance_tokens
 from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
 
 _LOGGER=logging.getLogger(__name__)
 DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
-          "background":"classic","accent":"fixed","border":"fixed","glow":"fixed","step":1,
+          "card_appearance":"classic","step":1,
           "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
           "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
-          "systems":[],"presets":[],"dashboard_path":"crescendo-media","fallback":"mascot"}
-PREFS={"name","icon","visible","pinned","order","category","maximum","background","accent","border","glow","fixed","lyrics_sensor"}
+          "systems":[],"presets":[],"fallback":"mascot"}
+PREFS={"name","icon","visible","main","mixer","pinned","order","category","maximum","card_appearance","fixed","lyrics_sensor"}
 ENUMS={"theme":{"auto","light","dark"},"layout":{"balanced","bubble","compact"},
-       "density":{"adaptive","comfortable","dense"},"background":{"classic","gradient","artwork","blur"},
-       "accent":{"fixed","artwork"},"border":{"fixed","artwork"},"glow":{"fixed","artwork"},
+       "density":{"adaptive","comfortable","dense"},"card_appearance":{"classic","gradient","artwork","blur"},
        "focus_end":{"compact","keep","timeout"},"group_mode":{"relative","proportional","equal"},"fallback":{"mascot","note"}}
 ACTION={
  "pause":("media_pause",None),"play":("media_play",None),"previous":("media_previous_track",None),"next":("media_next_track",None),
@@ -39,24 +39,35 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=deepcopy(DEFAULTS);self.revision=0;self.settings_lock=asyncio.Lock()
-        self.dashboard_auto_attempted=False;self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         saved=await self.store.async_load()
         if saved:
+            if saved.get("schema",1)<2:
+                backup=Store(self.hass,1,"crescendo.settings.v1-backup",private=True)
+                if await backup.async_load() is None:await backup.async_save(saved)
             self.settings=self.validate_settings(saved.get("settings",{}))
-            self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.dashboard_auto_attempted=bool(saved.get("dashboard_auto_attempted",False))
+            self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
+            if saved.get("schema",1)<2:await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
         self.unsubs.append(async_track_time_interval(self.hass,self.retention,timedelta(hours=24)))
         await self.retention(None)
+        await self.discover_lyrics()
     async def stop(self):
+        for task in list(self.refresh_tasks):task.cancel()
+        if self.refresh_tasks:await asyncio.gather(*self.refresh_tasks,return_exceptions=True)
         for unsub in self.unsubs:unsub()
         if self.notify_cancel:self.notify_cancel();self.notify_cancel=None
         if hasattr(self,"owner"):await release_owner(self.hass,"crescendo",self.owner)
     @callback
     def changed(self,event):
-        if event.event_type=="state_changed" and not event.data.get("entity_id","").startswith("media_player."):return
+        if event.event_type=="state_changed":
+            eid=event.data.get("entity_id","")
+            if not eid.startswith("media_player."):
+                entry=er.async_get(self.hass).async_get(eid) if eid.startswith("sensor.") else None
+                if not entry or entry.platform!="genius_lyrics":return
         self.notify()
     @callback
     def notify(self):
@@ -91,9 +102,9 @@ class Runtime:
                "platform":e.platform,"area":area.name if area else "Unassigned","state":s,
                "category":pref.get("category") or ("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music"),
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
-               "visible":pref.get("visible",False),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
-               "maximum":pref.get("maximum",100),"appearance":{k:pref.get(k,self.settings[k]) for k in ("background","accent","border","glow")},
-               "caps":c,"volume":number(a.get("volume_level")),"muted":bool(a.get("is_volume_muted")),
+               "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
+               "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
+               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":bool(a.get("is_volume_muted")),
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
                "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":bool(a.get("shuffle")),
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
@@ -120,6 +131,7 @@ class Runtime:
     @staticmethod
     def validate_settings(value):
         if not isinstance(value,dict):raise ValueError("Settings must be an object")
+        value=migrate(value)
         if len(json.dumps(value))>300000:raise ValueError("Settings too large")
         result=deepcopy(DEFAULTS)
         for k,options in ENUMS.items():
@@ -135,16 +147,13 @@ class Runtime:
             if k in value:
                 if type(value[k]) is not bool:raise ValueError("Invalid "+k)
                 result[k]=value[k]
-        path=value.get("dashboard_path",result["dashboard_path"])
-        if not isinstance(path,str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)+",path) or len(path)>60:raise ValueError("Dashboard path must include a hyphen")
-        result["dashboard_path"]=path
         prefs=value.get("players",{})
         if not isinstance(prefs,dict) or len(prefs)>1000:raise ValueError("Invalid player settings")
         for pid,fields in prefs.items():
             if not isinstance(pid,str) or not pid or len(pid)>128 or not isinstance(fields,dict) or set(fields)-PREFS:raise ValueError("Invalid player setting")
             p={}
             for k,v in fields.items():
-                if k in ("visible","pinned","fixed"):
+                if k in ("visible","main","mixer","pinned","fixed"):
                     if type(v) is not bool:raise ValueError("Invalid player flag")
                     p[k]=v
                 elif k in ("maximum","order"):
@@ -189,14 +198,55 @@ class Runtime:
                 result[kind].append({"id":id,"name":name,**r})
         return result
     async def persist(self):
-        await self.store.async_save({"settings":self.settings,"revision":self.revision,"backups":self.backups,"dashboard_auto_attempted":self.dashboard_auto_attempted})
-    async def claim_dashboard_setup(self):
+        await self.store.async_save({"schema":2,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
+    async def resolve_lyrics(self,player):
+        from .lyrics_adapter import status
+        manual=self.settings["players"].get(player["id"],{}).get("lyrics_sensor")
+        target,kind=await status(self.hass,player,manual)
+        if target and kind=="automatic":
+            async with self.settings_lock:
+                bound=self.genius_bindings.get(target.id)
+                if bound and bound!=player["id"]:return None,"ambiguous"
+                if not bound:
+                    self.genius_bindings[target.id]=player["id"]
+                    try:await self.persist()
+                    except Exception:self.genius_bindings.pop(target.id,None);raise
+        return target,kind
+    async def discover_lyrics(self):
+        if not self.hass.services.has_service("genius_lyrics","search_lyrics"):return
+        for player in self.inventory().values():
+            if player["visible"]:await self.resolve_lyrics(player)
+    async def pin(self,pid,pinned):
+        if type(pinned) is not bool:raise ValueError("Invalid pin")
         async with self.settings_lock:
-            if self.dashboard_auto_attempted:return False
-            self.dashboard_auto_attempted=True
+            if not self.settings["players"].get(pid,{}).get("visible"):raise ValueError("Player not enrolled")
+            previous=deepcopy(self.settings);revision=self.revision
+            self.settings["players"][pid]["pinned"]=pinned;self.revision+=1
             try:await self.persist()
-            except Exception:self.dashboard_auto_attempted=False;raise
-            return True
+            except Exception:self.settings=previous;self.revision=revision;raise
+        self.notify();return self.snapshot()
+    async def refresh_volume(self,ids,context,manual=False):
+        if not isinstance(ids,list) or len(ids)>200:raise ValueError("Invalid refresh selection")
+        inv=self.inventory();now=time.monotonic();targets=[]
+        if not self.hass.services.has_service("homeassistant","update_entity"):return []
+        for pid in dict.fromkeys(ids):
+            p=inv.get(pid)
+            if not p or not p["visible"] or not p["mixer"] or p["volume_status"] not in ("known","unknown"):continue
+            if (not manual and p["volume_status"]!="unknown") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<300:continue
+            targets.append(p)
+            if len(targets)>=12:break
+        async def one(p):
+            pid=p["id"]
+            try:
+                async with self.refresh_sem:
+                    await asyncio.wait_for(self.hass.services.async_call("homeassistant","update_entity",{"entity_id":p["entity"]},blocking=True,context=context),10)
+            except (Exception,asyncio.CancelledError):pass
+            finally:self.refreshing.discard(pid);self.notify()
+        for p in targets:
+            pid=p["id"];self.refreshing.add(pid);self.refresh_last[pid]=now
+            task=self.hass.async_create_background_task(one(p),"crescendo volume refresh")
+            self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard)
+        self.notify();return [p["id"] for p in targets]
     async def save(self,value,revision):
         async with self.settings_lock:
             if revision!=self.revision:raise ValueError("Settings changed elsewhere; reload before saving")
@@ -205,12 +255,11 @@ class Runtime:
             self.settings=draft;self.revision+=1
             try:await self.persist()
             except Exception:self.settings=previous;self.revision=prev_revision;raise
-        self.owner.reconcile();await self.retention(None);self.notify()
+        self.owner.reconcile();await self.retention(None);await self.discover_lyrics();self.notify()
         return self.snapshot()
     async def backup(self,kind,payload):
         # These backups contain configuration, never credentials or access tokens.
-        if kind not in ("settings","dashboard"):raise ValueError("Invalid backup kind")
-        if kind=="dashboard" and (not isinstance(payload,dict) or len(json.dumps(payload))>2000000):raise ValueError("Invalid dashboard backup")
+        if kind!="settings":raise ValueError("Invalid backup kind")
         import uuid
         b={"id":uuid.uuid4().hex,"time":time.time(),"kind":kind,"payload":deepcopy(self.settings if kind=="settings" else payload)}
         async with self.settings_lock:
@@ -258,7 +307,7 @@ class Runtime:
         members={x:inv[x] for x in ids if "volume" in inv[x]["caps"]}
         volumes={x:p["volume"] for x,p in members.items()}
         values=group_volumes(volumes,target,mode,{x:p["maximum"]/100 for x,p in members.items()})
-        return await self.batch([(x,"volume",v) for x,v in values.items()],context)
+        return (await self.batch([(x,"volume",v) for x,v in values.items()],context))+[{"id":x,"action":"volume","submitted":False} for x in members if x not in values]
     async def batch(self,commands,context):
         result=[]
         for pid,action,value in commands:
