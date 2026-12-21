@@ -8,7 +8,7 @@ const now=Date.now()/1000;
 const base={state:"playing",name:"Player",area:"Studio",category:"Music",platform:"fixture",icon:"speaker",visible:true,pinned:false,order:1,maximum:100,appearance:{background:"classic",accent:"fixed",border:"fixed",glow:"fixed"},caps:["play","pause","seek","volume","mute","previous","next","shuffle","repeat","source","group","replay"],volume:.42,muted:false,position:42,position_at:now,state_since:now-50,repeat:"off",shuffle:false,sources:["Input A","Input B"],members:[],echo:false,queue:false,title:"Evening Reverie",artist:"The Sample Ensemble",album:"An Original Fixture",media_type:"music",media_id:"fixture:track:a",source:"Input A",duration:240};
 const art=i=>"/tests/fixtures/art-"+i+".png";
 const players=[
- {...base,id:"studio-fixture",name:"Studio Speaker",artwork:art(0),volume:.42,area:"Studio",echo:true},
+ {...base,id:"studio-fixture",name:"Studio Speaker",artwork:art(0),volume:.42,area:"Studio",echo:true,queue:true,favorites:true},
  {...base,id:"lounge-fixture",name:"Lounge Speaker",artwork:art(1),volume:.28,area:"Lounge",title:"Copper Horizon",artist:"Fixture Quartet",media_id:"fixture:track:b",appearance:{...base.appearance,background:"gradient",accent:"artwork",border:"artwork",glow:"artwork"}},
  {...base,id:"kitchen-fixture",name:"Kitchen Speaker",artwork:art(2),volume:.36,area:"Kitchen",title:"Blue Haze",artist:"Example Trio",media_id:"fixture:track:c",appearance:{...base.appearance,background:"blur",accent:"artwork"}},
  {...base,id:"terrace-fixture",name:"Terrace Speakers",artwork:art(2),volume:.22,area:"Terrace",title:"Blue Haze",artist:"Example Trio",media_id:"fixture:track:c",position:42,appearance:{...base.appearance,background:"blur",accent:"artwork"}},
@@ -27,6 +27,9 @@ app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscri
  const p=msg.payload||{};
  if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.1.0"});
  if(msg.op==="history")return history;
+ if(msg.op==="queue")return {queue_id:"queue-fixture",items:[{id:"item-1",name:"Original track"},{id:"item-2",name:"Second original track"}],current_id:"item-1",offset:0,total:2,actions:["play","remove","move"]};
+ if(msg.op==="queue_edit"){commands.push(p);return {submitted:true}}
+ if(msg.op==="favorites")return [{uri:"library://playlist/fixture",name:"Fixture favorite"}];
  if(msg.op==="lyrics_sensors")return [{id:"fixture-lyrics",name:"Fixture lyrics sensor"}];
  if(msg.op==="lyrics")return {status:"available",lyrics:"Original test verse\nA quiet room, an open sky\nA melody goes drifting by\n\nA gentle sound, a shining light\nThe music fills the evening bright."};
  if(msg.op==="command"){commands.push(p);const target=players.find(x=>x.id===p.id);if(target&&p.action==="volume")target.volume=p.value;subscribers.forEach(f=>f());return {submitted:true}}

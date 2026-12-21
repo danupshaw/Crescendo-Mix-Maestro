@@ -41,7 +41,7 @@ class CrescendoApp extends HTMLElement{
  async request(op,payload={}){if(!this._hass?.callWS)throw Error("Connect to Home Assistant to use Crescendo");return this._hass.callWS({type:"crescendo/request",op,payload})}
  async connect(){
   if(this.connected)return;this.connected=true;this.render();
-  try{await this.refresh(true);if(!this.isConnected)return;this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.scheduleRefresh(),{type:"crescendo/subscribe"});if(this.view==="history")await this.history();this.lyricsSensors=await this.request("lyrics_sensors").catch(()=>[]);this.render();this.routeView()}catch(e){this.error(e);this.connected=false}
+  try{await this.refresh(true);if(!this.isConnected)return;this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.scheduleRefresh(),{type:"crescendo/subscribe"});if(this.view==="history")await this.history();this.lyricsSensors=await this.request("lyrics_sensors").catch(()=>[]);this.render();this.routeView();if(!this.cardConfig&&await this.request("claim_dashboard_setup"))await this.installDashboard(true)}catch(e){this.error(e);this.connected=false}
  }
  scheduleRefresh(){clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>this.refresh().catch(e=>this.error(e)),120)}
  async refresh(initial=false){
@@ -51,7 +51,7 @@ class CrescendoApp extends HTMLElement{
   if(this.focusId&&(!focus||(!active(focus)&&snapshot.settings.focus_end==="compact")))this.focusId=null;
   if(focus&&!active(focus)&&snapshot.settings.focus_end==="timeout"&&!this.focusTimer){this.focusTimer=setTimeout(()=>{this.focusTimer=null;this.focusId=null;this.render()},snapshot.settings.focus_timeout*1000)}
   else if(active(focus||{})&&this.focusTimer){clearTimeout(this.focusTimer);this.focusTimer=null}
-  if(this.dragging||this.formEditing||this.dirty&&this.view==="settings"||this.modal&&this.modal.type==="lyrics")return;
+  if(this.dragging||this.formEditing||this.shadowRoot.activeElement?.matches("input[data-echo],select,[data-group-member]")||this.dirty&&this.view==="settings"||this.modal&&["lyrics","queue","favorites"].includes(this.modal.type))return;
   if(initial||!previous||JSON.stringify(previous.players)!==JSON.stringify(snapshot.players)||previous.revision!==snapshot.revision)this.render();
  }
  theme(){let t=(this.draft||this.data?.settings)?.theme||"auto";return t==="auto"?(this._hass?.themes?.darkMode??matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"):t}
@@ -67,14 +67,14 @@ class CrescendoApp extends HTMLElement{
  header(){const version=this.data?.version;return '<header><img class="logo" alt="Crescendo conductor fox" src="'+new URL("icon-"+this.theme()+".png",URLBASE)+'"><div class="heading"><h1>Crescendo</h1><div class="tagline">Whole-home media orchestration</div></div>'+(version?'<span class="version">'+esc(version)+'</span>':"")+'</header><nav class="nav" aria-label="Crescendo views">'+VIEWS.map(v=>button("nav",title(v),v,NAVICONS[v],this.view===v?"sel":"")).join("")+'</nav>'}
  render(){
   if(!this.isConnected)return;const old=this.shadowRoot.querySelector(".shell");const scroll=old?.scrollTop||0;
-  const oldArt=new Map();for(const el of this.shadowRoot.querySelectorAll(".player .art, .player .backdrop")){const k=el.closest(".player")?.dataset.cardId+":"+el.className;oldArt.set(k,el)}let opened=[...this.shadowRoot.querySelectorAll("details[open][data-section]")].map(x=>x.dataset.section);if(opened.length)this.expandedSections=new Set(opened);
-  const activeEl=this.shadowRoot.activeElement;const focusKey=activeEl?.dataset?.setting||activeEl?.dataset?.pref||activeEl?.dataset?.filter;const caret=activeEl?.selectionStart;
+  const oldArt=new Map();for(const el of this.shadowRoot.querySelectorAll(".player .art, .player .backdrop")){const k=el.closest(".player")?.dataset.cardId+":"+el.className;oldArt.set(k,el)}let opened=[...this.shadowRoot.querySelectorAll("details[open][data-section]")].map(x=>x.dataset.section);if(old)this.expandedSections=new Set([...opened,...(this.openNext?[this.openNext]:[])]);this.openNext=null;
+  const activeEl=this.shadowRoot.activeElement;const focusKey=activeEl?.dataset?.setting||activeEl?.dataset?.pref||activeEl?.dataset?.filter;const focusId=activeEl?.dataset?.id;const caret=activeEl?.selectionStart;
   const theme=this.theme();this.renderedTheme=theme;
   let content=!this.data?'<div class="empty">'+esc(this.message||"Connecting to Home Assistant…")+'</div>':this.view==="players"?this.playersView():this.view==="mixer"?this.mixer():this.view==="history"?this.historyView():this.view==="settings"?this.settingsView():this.creditsView();
   this.shadowRoot.innerHTML='<style>'+CSS.replace('url("./PlaywriteAUSA.ttf")','url("'+new URL("PlaywriteAUSA.ttf",URLBASE)+'")')+'</style><div class="shell '+theme+'">'+this.header()+'<div class="message"></div>'+content+this.modalHtml()+'</div>';
   this.renderMessage();this.shadowRoot.querySelector(".shell").scrollTop=scroll;
   for(const detail of this.shadowRoot.querySelectorAll("details[data-section]"))if(this.expandedSections.has(detail.dataset.section))detail.open=true;
-  if(focusKey){let field=[...this.shadowRoot.querySelectorAll("[data-setting],[data-pref],[data-filter]")].find(x=>(x.dataset.setting||x.dataset.pref||x.dataset.filter)===focusKey);if(field){field.focus({preventScroll:true});if(caret!=null&&field.setSelectionRange)try{field.setSelectionRange(caret,caret)}catch{}}}
+  if(focusKey){let field=[...this.shadowRoot.querySelectorAll("[data-setting],[data-pref],[data-filter]")].find(x=>(x.dataset.setting||x.dataset.pref||x.dataset.filter)===focusKey&&x.dataset.id===focusId);if(field){field.focus({preventScroll:true});if(caret!=null&&field.setSelectionRange)try{field.setSelectionRange(caret,caret)}catch{}}}
   for(const dialog of this.shadowRoot.querySelectorAll("dialog")){dialog.addEventListener("cancel",e=>{e.preventDefault();this.closeModal()});dialog.showModal()}
   for(const el of this.shadowRoot.querySelectorAll(".player .art,.player .backdrop")){
    const k=el.closest(".player")?.dataset.cardId+":"+el.className,previous=oldArt.get(k);if(!previous)continue;
@@ -119,11 +119,13 @@ class CrescendoApp extends HTMLElement{
  modalHtml(){
  if(!this.modal)return "";let m=this.modal,p=this.player(m.id),body="",heading="",full=false;
  if(m.type==="mixer"){heading="Whole-home mixer";body=this.mixer();full=true}
- else if(!p)return "";
+ else if(!p&&m.type!=="favorites")return "";
  else if(m.type==="player"){heading=p.name;body='<div class="expanded">'+artwork(p,this.theme(),this.data.settings.fallback)+'<div><span class="status '+esc(p.state)+'">'+esc(p.state)+'</span><h2>'+esc(p.title||"No media")+'</h2><div class="artist">'+esc([p.artist,p.album].filter(Boolean).join(" · "))+'</div>'+transport(p)+volume(p)+progress(p)+'</div></div>'+this.fullControls(p)}
  else if(m.type==="art"){heading=p.title||p.name;body='<div class="expanded">'+artwork(p,this.theme(),this.data.settings.fallback)+'<div><h2>'+esc(p.title||p.name)+'</h2><p>'+esc(p.artist)+'</p>'+transport(p)+progress(p)+'</div></div>';full=true}
  else if(m.type==="lyrics"){heading="Lyrics · "+(p.title||p.name);body='<div class="full-lyrics">'+artwork(p,this.theme(),this.data.settings.fallback)+'<div><h3>'+esc(p.title||"")+'</h3><div class="muted">'+esc(p.artist||"")+'</div><div class="lyric-content">'+esc(m.text||"Loading lyrics…")+'</div><small class="muted">Genius Lyrics · plain lyrics</small></div></div>';full=true}
- else if(m.type==="queue"){heading="Playback queue";body=m.text?'<div class="banner">'+esc(m.text)+'</div>':'<div class="panel">'+(m.items||[]).map((x,i)=>'<div class="row"><span>'+ (i+1) +'</span><div class="grow">'+esc(x.name||x.title||x.media_item?.name||"Queue item")+'</div></div>').join("")+'</div>'}
+ else if(m.type==="queue"){heading="Playback queue";const q=m.queue||{},actions=q.actions||[];body=m.text?'<div class="banner">'+esc(m.text)+'</div>':'<div class="panel">'+(q.items||[]).map((x,i)=>'<div class="row"><span>'+(q.offset+i+1)+'</span><div class="grow">'+esc(x.name)+(x.id===q.current_id?' <small>Playing</small>':'')+'</div><div class="actions">'+(x.id&&actions.includes("play")?button("queue-play","Play",x.id,"play"):"")+(x.id&&x.id!==q.current_id&&actions.includes("move")?button("queue-up","Move up",x.id)+button("queue-down","Move down",x.id):"")+(x.id&&x.id!==q.current_id&&actions.includes("remove")?button("queue-remove","Remove",x.id,"","danger"):"")+'</div></div>').join("")+'<div class="toolbar">'+(q.offset?button("queue-prev","Previous"):"")+(q.items?.length===100&&(q.total==null||q.offset+100<q.total)?button("queue-next","Next"):"")+button("queue-refresh","Refresh")+'</div></div>'}
+ else if(m.type==="favorites"){heading="Select an existing favorite";body='<label class="field">Playback target<select data-fav-player>'+this.data.players.filter(x=>this.draft.presets[m.index].members[x.id]&&x.favorites).map(x=>'<option value="'+esc(x.id)+'" '+(x.id===m.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><label class="field">Media type<select data-fav-kind><option value="playlist" '+(m.kind==="playlist"?"selected":"")+'>Playlists</option><option value="radio" '+(m.kind==="radio"?"selected":"")+'>Radio</option><option value="album" '+(m.kind==="album"?"selected":"")+'>Albums</option><option value="track" '+(m.kind==="track"?"selected":"")+'>Tracks</option></select></label>'+(m.text?'<div class="muted">'+esc(m.text)+'</div>':(m.items||[]).map((x,i)=>'<div class="row"><span class="grow">'+esc(x.name||x.uri)+'</span>'+button("favorite-select","Select",String(i))+'</div>').join(""))+'<div class="toolbar">'+(m.offset?button("favorite-prev","Previous"):"")+(m.items?.length===100?button("favorite-next","Next"):"")+'</div>'}
+
  else return "";
  return '<dialog '+(full?'class="dialog-full"':"")+'><div class="dialog-head"><h2>'+esc(heading)+'</h2>'+iconButton("close","Close","","x")+'</div>'+body+'</dialog>'
  }
@@ -151,7 +153,7 @@ class CrescendoApp extends HTMLElement{
  '<div class="save">'+button("save","Save changes","","check","primary")+button("discard","Discard changes")+'<span class="muted">'+(this.dirty?"Unsaved changes":"All changes saved")+'</span></div>'
  }
  systemEditor(s){return (s.systems||[]).map((r,i)=>'<details data-section="system-'+esc(r.id)+'"><summary>'+esc(r.name||"Entertainment system")+'</summary><div class="body"><label class="field">Name<input data-system="name" data-index="'+i+'" value="'+esc(r.name)+'"></label>'+["media","volume","power"].map(k=>'<label class="field">'+title(k)+' device<select data-system="'+k+'" data-index="'+i+'"><option value="">Not set</option>'+this.data.players.filter(p=>s.players[p.id]?.visible).map(p=>'<option value="'+esc(p.id)+'" '+(p.id===r[k]?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>').join("")+button("remove-system","Delete",String(i),"","danger")+'</div></details>').join("")+button("add-system","Add system","","plus")}
- presetEditor(s){return (s.presets||[]).map((r,i)=>'<details data-section="preset-'+esc(r.id)+'"><summary>'+esc(r.name||"Group preset")+'</summary><div class="body"><label class="field">Name<input data-preset="name" data-index="'+i+'" value="'+esc(r.name)+'"></label><label class="check"><input type="checkbox" data-preset="native" data-index="'+i+'" '+(r.native?"checked":"")+'>Use native grouping when compatible</label>'+this.data.players.filter(p=>s.players[p.id]?.visible).map(p=>'<div class="row"><label class="check grow"><input type="checkbox" data-member="'+esc(p.id)+'" data-index="'+i+'" '+(r.members[p.id]?"checked":"")+'>'+esc(p.name)+'</label>'+(r.members[p.id]?'<input type="number" aria-label="Starting volume" min="0" max="100" data-member-volume="'+esc(p.id)+'" data-index="'+i+'" value="'+r.members[p.id].volume+'"><select aria-label="Mute preference" data-member-mute="'+esc(p.id)+'" data-index="'+i+'"><option value="" '+(r.members[p.id].mute==null?"selected":"")+'>Keep mute</option><option value="true" '+(r.members[p.id].mute===true?"selected":"")+'>Mute</option><option value="false" '+(r.members[p.id].mute===false?"selected":"")+'>Unmute</option></select>':"")+'</div>').join("")+'<div class="toolbar">'+button("duplicate-preset","Duplicate",String(i))+button("remove-preset","Delete",String(i),"","danger")+'</div></div></details>').join("")+button("add-preset","Add preset","","plus")}
+ presetEditor(s){return (s.presets||[]).map((r,i)=>'<details data-section="preset-'+esc(r.id)+'"><summary>'+esc(r.name||"Group preset")+'</summary><div class="body"><label class="field">Name<input data-preset="name" data-index="'+i+'" value="'+esc(r.name)+'"></label><label class="check"><input type="checkbox" data-preset="native" data-index="'+i+'" '+(r.native?"checked":"")+'>Use native grouping when compatible</label>'+this.data.players.filter(p=>s.players[p.id]?.visible).map(p=>'<div class="row"><label class="check grow"><input type="checkbox" data-member="'+esc(p.id)+'" data-index="'+i+'" '+(r.members[p.id]?"checked":"")+'>'+esc(p.name)+'</label>'+(r.members[p.id]?'<input type="number" aria-label="Starting volume" min="0" max="100" data-member-volume="'+esc(p.id)+'" data-index="'+i+'" value="'+r.members[p.id].volume+'"><select aria-label="Mute preference" data-member-mute="'+esc(p.id)+'" data-index="'+i+'"><option value="" '+(r.members[p.id].mute==null?"selected":"")+'>Keep mute</option><option value="true" '+(r.members[p.id].mute===true?"selected":"")+'>Mute</option><option value="false" '+(r.members[p.id].mute===false?"selected":"")+'>Unmute</option></select>':"")+'</div>').join("")+'<div class="row"><span class="grow">'+esc(r.favorite?.name||"No favorite selected")+'</span>'+button("favorite-open","Choose favorite",String(i))+(r.favorite?button("favorite-clear","Clear favorite",String(i)):"")+'</div><div class="toolbar">'+button("duplicate-preset","Duplicate",String(i))+button("remove-preset","Delete",String(i),"","danger")+'</div></div></details>').join("")+button("add-preset","Add preset","","plus")}
  creditsView(){return '<div class="panel"><h2>Credits</h2><p class="muted">Crescendo · whole-home media orchestration · MIT</p>'+credits.map(([name,url,desc])=>'<div class="credit"><div class="grow"><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a><p>'+esc(desc)+'</p></div></div>').join("")+'<p class="muted">Original application artwork: approved Crescendo conductor foxes. Inspiration is not direct code reuse. Bundled font and icon licenses accompany this integration.</p></div>'}
  click=async e=>{
   const b=e.target.closest("button[data-action]");
@@ -171,14 +173,21 @@ class CrescendoApp extends HTMLElement{
   if(action==="unfocus"){this.focusId=null;this.render();return}
   if(action==="art-full"){this.modal={type:"art",id};this.render();return}
   if(action==="lyrics"){this.modal={type:"lyrics",id,text:"Loading lyrics…"};this.render();let r=await this.invoke("lyrics",{id:p.mediaId||id});if(this.modal?.type==="lyrics"&&this.modal.id===id){this.modal.text=r?.status==="available"?r.lyrics:"Lyrics unavailable. Check the matching Genius Lyrics sensor in Settings.";this.render()}return}
-  if(action==="queue"){this.modal={type:"queue",id,text:"Loading queue…"};this.render();let r=await this.invoke("queue",{id:p.mediaId||id});if(this.modal?.type==="queue"&&this.modal.id===id){const q=r&&Object.values(r)[0];let items=q?.items||q?.queue_items||r?.items||[];this.modal.items=Array.isArray(items)?items:[];this.modal.text=this.modal.items.length?"":"No accessible queued items";this.render()}return}
+  if(action==="queue"){await this.loadQueue(id,0);return}
+  if(action.startsWith("queue-")&&this.modal?.type==="queue"){const m=this.modal,q=m.queue||{};if(["queue-refresh","queue-next","queue-prev"].includes(action)){await this.loadQueue(m.id,Math.max(0,(q.offset||0)+(action==="queue-next"?100:action==="queue-prev"?-100:0)));return}
+   const actionName=action==="queue-play"?"play":action==="queue-remove"?"remove":"move";if(actionName==="remove"&&!confirm("Remove this track from the existing queue?"))return;
+   const target=this.player(m.id);if(target&&await this.invoke("queue_edit",{id:target.mediaId||m.id,item:id,queue_id:q.queue_id,offset:q.offset,action:actionName,shift:action==="queue-up"?-1:1},"Queue command submitted"))await this.loadQueue(m.id,q.offset);return}
+  if(action==="favorite-open"){const i=Number(id),preset=this.draft.presets[i],player=this.data.players.find(x=>preset.members[x.id]&&x.favorites);if(!player){this.error("Select a Music Assistant player in the preset first.");return}this.modal={type:"favorites",index:i,id:player.id,kind:"playlist",offset:0};await this.loadFavorites();return}
+  if(action==="favorite-clear"){delete this.draft.presets[Number(id)].favorite;this.dirty=true;this.render();return}
+  if(action==="favorite-select"&&this.modal?.type==="favorites"){let m=this.modal,item=m.items[Number(id)];if(item){this.draft.presets[m.index].favorite={player:m.id,kind:m.kind,uri:item.uri,name:item.name};this.dirty=true;this.closeModal()}return}
+  if(["favorite-next","favorite-prev"].includes(action)&&this.modal?.type==="favorites"){this.modal.offset=Math.max(0,this.modal.offset+(action==="favorite-next"?100:-100));await this.loadFavorites();return}
   if(action==="save"){let r=await this.invoke("save",{settings:this.draft,revision:this.data.revision},"Settings saved");if(r){this.dirty=false;await this.refresh(true);this.render()}return}
   if(action==="discard"){this.draft=clone(this.data.settings);this.dirty=false;this.render();return}
   if(action==="backup-settings"){if(await this.invoke("backup",{kind:"settings"},"Settings backup created"))await this.refresh(true);this.render();return}
   if(action==="backup-dashboard"){await this.dashboardBackup();return}
   if(action==="install-dashboard"){await this.installDashboard();return}
   if(action==="restore-backup"){if(confirm("Restore this backup? Current settings or dashboard will be backed up first.")){let bk=await this.invoke("get_backup",{id});if(bk?.kind==="dashboard")await this.restoreDashboard(bk.payload);else if(bk){await this.invoke("restore",{id,revision:this.data.revision},"Settings restored");await this.refresh(true);this.render()}}return}
-  if(action==="add-system"||action==="add-preset"){let key=action==="add-system"?"systems":"presets";let obj=key==="systems"?{id:crypto.randomUUID(),name:"New system",media:"",volume:"",power:""}:{id:crypto.randomUUID(),name:"New preset",members:{},native:false};this.draft[key].push(obj);this.expandedSections.add((key==="systems"?"system-":"preset-")+obj.id);this.dirty=true;this.render();return}
+  if(action==="add-system"||action==="add-preset"){let key=action==="add-system"?"systems":"presets";let obj=key==="systems"?{id:crypto.randomUUID(),name:"New system",media:"",volume:"",power:""}:{id:crypto.randomUUID(),name:"New preset",members:{},native:false};this.draft[key].push(obj);this.openNext=(key==="systems"?"system-":"preset-")+obj.id;this.dirty=true;this.render();return}
   if(action==="remove-system"||action==="remove-preset"){if(confirm("Delete this item from the draft?")){this.draft[action==="remove-system"?"systems":"presets"].splice(Number(id),1);this.dirty=true;this.render()}return}
   if(action==="duplicate-preset"){let r=clone(this.draft.presets[Number(id)]);r.id=crypto.randomUUID();r.name+=" copy";this.draft.presets.push(r);this.dirty=true;this.render();return}
   if(action==="preset"){if(confirm("Apply this preset to the configured players?")){let result=await this.invoke("activate_preset",{id});if(result)this.note(result.every(x=>x.submitted)?"Preset commands submitted":"Preset partially applied; check individual player capabilities")}return}
@@ -226,6 +235,7 @@ class CrescendoApp extends HTMLElement{
  }
  change=async e=>{
   const el=e.target,d=el.dataset,val=el.type==="checkbox"?el.checked:el.type==="number"?Number(el.value):el.value;
+  if((el.hasAttribute("data-fav-kind")||el.hasAttribute("data-fav-player"))&&this.modal?.type==="favorites"){if(el.hasAttribute("data-fav-player"))this.modal.id=el.value;else this.modal.kind=el.value;this.modal.offset=0;await this.loadFavorites();return}
   if(d.input==="volume"||d.input==="master"){const t=d.id||"master";clearTimeout(this.pending.get(t));this.pending.delete(t);await this.slide(d.input,d.id,Number(el.value)/100);this.dragging=false;return}
   if(d.input==="seek"){await this.send(this.player(d.id),"seek",Number(el.value));this.dragging=false;return}
   if(d.input==="source"){await this.send(this.player(d.id),"source",el.value);return}
@@ -237,7 +247,7 @@ class CrescendoApp extends HTMLElement{
   let i=Number(d.index);
   if(d.system){this.draft.systems[i][d.system]=val;this.dirty=true;return}
   if(d.preset){this.draft.presets[i][d.preset]=val;this.dirty=true;return}
-  if(d.member){const p=this.draft.presets[i].members;if(val)p[d.member]={volume:percent(this.players.find(x=>x.id===d.member)?.volume),mute:null};else delete p[d.member];this.dirty=true;this.render();return}
+  if(d.member){const p=this.draft.presets[i].members;if(val)p[d.member]={volume:percent(this.players.find(x=>x.id===d.member)?.volume),mute:null};else {delete p[d.member];if(this.draft.presets[i].favorite?.player===d.member)delete this.draft.presets[i].favorite;}this.dirty=true;this.render();return}
   if(d.memberVolume){this.draft.presets[i].members[d.memberVolume].volume=val;this.dirty=true}
   if(d.memberMute){this.draft.presets[i].members[d.memberMute].mute=val===""?null:val==="true";this.dirty=true}
  }
@@ -245,28 +255,32 @@ class CrescendoApp extends HTMLElement{
  async slide(kind,id,val){const key=id||"master",last=this.lastSlide.get(key);if(last&&last.value===val&&Date.now()-last.time<350)return;this.lastSlide.set(key,{value:val,time:Date.now()});if(kind==="master"){const ids=this.mixerPlayers().map(p=>p.id);const result=await this.invoke("group_volume",{ids,volume:val,mode:this.data.settings.group_mode});if(result?.some(x=>!x.submitted))this.note("Some players could not be adjusted")}else await this.send(this.player(id),"volume",val)}
  tickProgress(){
   if(!this.isConnected||!this.data)return;
+  if(this.view==="players"&&!this.dragging&&!this.modal&&this.data.settings.paused_timeout){const key=this.presentations.filter(p=>this.visible(p)).map(p=>p.id).join("|");if(this.visibleKey!==key){this.visibleKey=key;this.render()}}
   for(const el of this.shadowRoot.querySelectorAll('[data-input="seek"]')){let p=this.player(el.dataset.id);let v=p&&pos(p);if(v!=null&&!this.dragging){el.value=v;let parent=el.parentElement;parent.querySelector("[data-elapsed]").textContent=time(v);parent.querySelector("[data-remaining]").textContent="−"+time(p.duration-v)}}
  }
+ async loadQueue(id,offset){const p=this.player(id);if(!p)return;const m={type:"queue",id,text:"Loading queue…"};this.modal=m;this.render();let q=await this.invoke("queue",{id:p.mediaId||id,offset});if(this.modal===m){m.queue=q;m.text=q?.items?.length?"":"No accessible queued items";this.render()}}
+ async loadFavorites(){const m=this.modal;m.text="Loading favorites…";this.render();const items=await this.invoke("favorites",{id:m.id,kind:m.kind,offset:m.offset});if(this.modal===m){m.items=Array.isArray(items)?items:[];m.text=m.items.length?"":"No favorites of this type";this.render()}}
  async dashboardBackup(){
   const path=this.data.settings.dashboard_path;
   try{const config=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});if(!config.views?.some(v=>v.cards?.some(c=>c.type==="custom:crescendo-view")))throw Error("Dashboard is not managed by Crescendo");const backup=await this.request("backup",{kind:"dashboard",payload:{path,config}});this.note("Dashboard backup created");await this.refresh(true);return backup}catch(e){this.error(e);return null}
  }
- async installDashboard(){
+ async installDashboard(automatic=false){
   if(this.dirty){this.error("Save changes before managing the dashboard");return}
-  if(!confirm("Install or update the dedicated Crescendo Lovelace dashboard? Existing user cards will be preserved."))return;
-  let path=this.data.settings.dashboard_path;let conf,created=null;const ws=(type,args={})=>this._hass.callWS({type,...args});
+  if(!automatic&&!confirm("Install or update the dedicated Crescendo Lovelace dashboard? Existing user cards will be preserved."))return;
+  let path=this.data.settings.dashboard_path;let conf,created=null,createdResource=null,updatedResource=null,saveAttempted=false;const ws=(type,args={})=>this._hass.callWS({type,...args});
   try{
-   const dashboards=await ws("lovelace/dashboards/list");let found=dashboards.find(x=>x.url_path===path);
+   const dashboards=await ws("lovelace/dashboards/list");let found=dashboards.find(x=>x.url_path===path);if(automatic&&found)return;
    const resourceUrl="/crescendo_static/crescendo.js?v="+this.data.version;
    let resources=await ws("lovelace/resources");
    if(!found){created=await ws("lovelace/dashboards/create",{url_path:path,title:"Crescendo Media",icon:"mdi:music-clef-treble",show_in_sidebar:true,require_admin:true});conf={title:"Crescendo Media",views:[]}}
    else{if(found.mode!=="storage")throw Error("This dashboard is not editable in storage mode");conf=await ws("lovelace/config",{url_path:path,force:true});if(!conf.views?.some(v=>v.cards?.some(c=>c.type==="custom:crescendo-view")))throw Error("Path is occupied by a dashboard not managed by Crescendo");await this.request("backup",{kind:"dashboard",payload:{path,config:conf}})}
-   const old=resources.find(x=>x.url?.startsWith("/crescendo_static/crescendo.js?"));if(!old)await ws("lovelace/resources/create",{res_type:"module",url:resourceUrl});else if(old.url!==resourceUrl)await ws("lovelace/resources/update",{resource_id:old.id,res_type:"module",url:resourceUrl})
+   const old=resources.find(x=>x.url?.startsWith("/crescendo_static/crescendo.js?"));
    const next=clone(conf);for(const v of VIEWS){let view=next.views.find(x=>x.path===v);if(!view)next.views.push({title:title(v),path:v,type:"panel",cards:[{type:"custom:crescendo-view",view:v}]});else if(!view.cards?.some(c=>c.type==="custom:crescendo-view"))throw Error("Existing view conflicts with "+v)}
    if(found){let latest=await ws("lovelace/config",{url_path:path,force:true});if(JSON.stringify(latest)!==JSON.stringify(conf))throw Error("Dashboard changed during installation; retry")}
-   await ws("lovelace/config/save",{url_path:path,config:next});let read=await ws("lovelace/config",{url_path:path,force:true});if(JSON.stringify(read)!==JSON.stringify(next))throw Error("Dashboard verification failed. Use the saved backup to recover.");
+   if(!old)createdResource=await ws("lovelace/resources/create",{res_type:"module",url:resourceUrl});else if(old.url!==resourceUrl){updatedResource=old;await ws("lovelace/resources/update",{resource_id:old.id,res_type:"module",url:resourceUrl})}
+   saveAttempted=true;await ws("lovelace/config/save",{url_path:path,config:next});let read=await ws("lovelace/config",{url_path:path,force:true});if(JSON.stringify(read)!==JSON.stringify(next))throw Error("Dashboard verification failed. Use the saved backup to recover.");
    this.note("Crescendo dashboard installed. Open it from the Home Assistant sidebar.");await this.refresh(true)
-  }catch(e){this.error(e);if(created){try{await ws("lovelace/dashboards/delete",{dashboard_id:created.id})}catch{this.error("Installation failed. A new empty dashboard may remain; review Dashboards settings.")}}}
+  }catch(e){this.error(e);if(created&&!saveAttempted){try{await ws("lovelace/dashboards/delete",{dashboard_id:created.id})}catch{this.error("Installation failed. Review the newly created dashboard in Dashboards settings.")}}if(!saveAttempted){try{if(createdResource?.id)await ws("lovelace/resources/delete",{resource_id:createdResource.id});if(updatedResource)await ws("lovelace/resources/update",{resource_id:updatedResource.id,res_type:updatedResource.type||"module",url:updatedResource.url})}catch{this.error("Dashboard resource recovery needs attention.")}}}
  }
  async restoreDashboard(payload){
   if(payload?.path!==this.data.settings.dashboard_path||!Array.isArray(payload?.config?.views)){this.error("This backup does not match the configured dashboard");return}

@@ -48,6 +48,7 @@ class HistoryEngine:
             CREATE TABLE IF NOT EXISTS observations(
              player TEXT PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
              snapshot TEXT NOT NULL, observed REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS journal_consumers(name TEXT PRIMARY KEY);
             PRAGMA user_version=1;
             """)
             # A crash/restart cannot establish continued listening during downtime.
@@ -106,6 +107,18 @@ class HistoryEngine:
             same_local = old and (same_track(old[1],p) or (p.get("title") and p["title"]==old[1].get("title") and not (p.get("media_id") and old[1].get("media_id") and p["media_id"]!=old[1]["media_id"]) and not (p.get("artist") and old[1].get("artist") and p["artist"]!=old[1]["artist"])))
             if old and (not same_local or self._repeat(old[1],p,now)):
                 self._detach(pid,now);old=None
+            if old and p["state"]=="playing":
+                # Native membership appearing after independent playback: retain already
+                # observed independent time, consolidate at the observed join boundary.
+                peers=[(sid,other) for oid,(sid,other) in self.active.items()
+                       if oid!=pid and same_track(p,other) and native_pair(p,other)]
+                if any(sid!=old[0] for sid,_ in peers):
+                    self._detach(pid,now);old=None
+                elif not peers and any(sid==old[0] and oid!=pid and other["state"]=="playing" and not inferred_pair(p,other,now)
+                                       for oid,(sid,other) in self.active.items()):
+                    # A formerly grouped participant is now independently playing.
+                    if old[1].get("members") and not p.get("members"):
+                        self._detach(pid,now);old=None
             if old:sid=old[0];self._advance(sid,now)
             else:
                 sid=None
@@ -130,6 +143,11 @@ class HistoryEngine:
             self.db.execute("INSERT OR REPLACE INTO participants VALUES(?,?,?,?)",(sid,pid,p.get("name",pid),p.get("area","")))
             self._count(sid,now)
             return sid
+    def note_consumer(self,name):
+        """Remember participating consumers across restarts to protect shared data."""
+        with self.lock,self.db:
+            self.db.execute("INSERT OR IGNORE INTO journal_consumers VALUES(?)",(name,))
+            return self.db.execute("SELECT COUNT(*) FROM journal_consumers").fetchone()[0]>1
     def checkpoint(self,now=None):
         with self.lock,self.db:
             for sid in {s for s,_ in self.active.values()}:self._advance(sid,time.time() if now is None else now)

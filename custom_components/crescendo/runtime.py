@@ -13,7 +13,8 @@ from homeassistant.helpers import entity_registry as er, device_registry as dr, 
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval,async_call_later
 from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art
-from .history import HistoryEngine, SharedOwner, RUNTIME_KEY,API_VERSION
+from .journal_owner import acquire_owner,release_owner
+from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
 
 _LOGGER=logging.getLogger(__name__)
 DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
@@ -33,86 +34,18 @@ ACTION={
  "repeat":("repeat_set","repeat"),"source":("select_source","source"),
  "up":("volume_up",None),"down":("volume_down",None),"join":("join","group_members"),"unjoin":("unjoin",None)}
 
-class MediaJournalOwner(SharedOwner):
-    """Shared HA event subscription; each consumer registers independent selection.
-    Future consumers must use this registry contract rather than open the database."""
-    def __init__(self,hass,engine):
-        super().__init__(engine)
-        self.hass=hass;self.sources={};self.lock=asyncio.Lock();self.queue=asyncio.Queue()
-        self.worker=hass.async_create_task(self.run(), "crescendo history writer")
-        self.timer=async_track_time_interval(hass,self.checkpoint,timedelta(seconds=30))
-        self.unsub=hass.bus.async_listen("state_changed",self.state_changed)
-        self.registry=hass.bus.async_listen("entity_registry_updated",self.registry_changed)
-    def register(self,name,resolver,version=API_VERSION):
-        self.acquire(name,version);self.sources[name]=resolver
-    @callback
-    def state_changed(self,event):
-        eid=event.data.get("entity_id","")
-        if not eid.startswith("media_player."):return
-        self.enqueue_entity(eid,event.time_fired.timestamp())
-    @callback
-    def registry_changed(self,event):
-        # resolve settings from current registry on next event; close removed identity
-        self.reconcile()
-    @callback
-    def reconcile(self):
-        ids={}
-        for resolver in self.sources.values():
-            ids.update(resolver(None))
-        self.queue.put_nowait(("reconcile",ids,time.time()))
-    @callback
-    def enqueue_entity(self,eid,when):
-        for resolver in self.sources.values():
-            p=resolver(eid)
-            if p:
-                self.queue.put_nowait(("observe",p,when));return
-    async def checkpoint(self,now):
-        self.queue.put_nowait(("tick",None,now.timestamp()))
-    async def run(self):
-        while True:
-            kind,value,when=await self.queue.get()
-            try:
-                if kind=="stop":return
-                async with self.lock:
-                    if kind=="observe": await self.hass.async_add_executor_job(self.engine.observe,value,when)
-                    elif kind=="tick":await self.hass.async_add_executor_job(self.engine.checkpoint,when)
-                    elif kind=="reconcile":
-                        def reconcile():
-                            for pid in list(self.engine.active):
-                                if pid not in value:self.engine.disconnect(pid,when)
-                            for p in value.values():self.engine.observe(p,when)
-                        await self.hass.async_add_executor_job(reconcile)
-            except Exception:
-                _LOGGER.exception("Playback journal operation failed")
-            finally:self.queue.task_done()
-    async def detach(self,name):
-        self.sources.pop(name,None)
-        if not self.release(name):
-            self.reconcile();return
-        self.unsub();self.registry();self.timer()
-        self.queue.put_nowait(("stop",None,time.time()))
-        await self.worker
-        async with self.lock:await self.hass.async_add_executor_job(self.engine.close)
-        self.hass.data.pop(RUNTIME_KEY,None)
-
 class Runtime:
     def __init__(self,hass,entry):
-        self.hass=hass;self.entry=entry
+        self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=deepcopy(DEFAULTS);self.revision=0;self.settings_lock=asyncio.Lock()
-        self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.dashboard_auto_attempted=False;self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         saved=await self.store.async_load()
         if saved:
             self.settings=self.validate_settings(saved.get("settings",{}))
-            self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[])
-        lock=self.hass.data.setdefault(RUNTIME_KEY+"_lock",asyncio.Lock())
-        async with lock:
-            owner=self.hass.data.get(RUNTIME_KEY)
-            if not owner:
-                engine=await self.hass.async_add_executor_job(HistoryEngine,self.hass.config.path(".storage","upshaw_media_history.sqlite3"))
-                owner=MediaJournalOwner(self.hass,engine);self.hass.data[RUNTIME_KEY]=owner
-            self.owner=owner;owner.register("crescendo",self.history_resolver);owner.reconcile()
+            self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.dashboard_auto_attempted=bool(saved.get("dashboard_auto_attempted",False))
+        self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
         self.unsubs.append(async_track_time_interval(self.hass,self.retention,timedelta(hours=24)))
@@ -120,8 +53,7 @@ class Runtime:
     async def stop(self):
         for unsub in self.unsubs:unsub()
         if self.notify_cancel:self.notify_cancel();self.notify_cancel=None
-        async with self.hass.data[RUNTIME_KEY+"_lock"]:
-            await self.owner.detach("crescendo")
+        if hasattr(self,"owner"):await release_owner(self.hass,"crescendo",self.owner)
     @callback
     def changed(self,event):
         if event.event_type=="state_changed" and not event.data.get("entity_id","").startswith("media_player."):return
@@ -168,6 +100,7 @@ class Runtime:
                "members":[member.id for x in group_members if isinstance(x,str) and (member:=registry.async_get(x)) is not None and not member.disabled_by],
                "echo":echo_capable(e.platform,dev.model if dev else "",dev.model_id if dev else "",int(number(a.get("supported_features"),0))) and self.hass.services.has_service("media_player","play_media"),
                "queue":e.platform=="music_assistant" and self.hass.services.has_service("music_assistant","get_queue"),
+               "favorites":e.platform=="music_assistant" and self.hass.services.has_service("music_assistant","get_library") and self.hass.services.has_service("music_assistant","play_media"),
                **m,"artwork":safe_art(a.get("entity_picture"))}
         return records
     def history_resolver(self,eid):
@@ -241,17 +174,29 @@ class Runtime:
                     mem=row.get("members",{})
                     if not isinstance(mem,dict) or not mem or len(mem)>100:raise ValueError("Select preset players")
                     r={"members":{},"native":bool(row.get("native"))}
+                    favorite=row.get("favorite")
+                    if favorite:
+                        if not isinstance(favorite,dict) or favorite.get("kind") not in FAVORITE_TYPES or favorite.get("player") not in mem or not clean(favorite.get("uri"),2048):
+                            raise ValueError("Invalid preset favorite")
+                        r["favorite"]={k:clean(favorite.get(k),2048 if k=="uri" else 500) for k in ("player","kind","uri","name")}
                     for pid,opts in mem.items():
                         if not isinstance(pid,str) or not isinstance(opts,dict):raise ValueError("Invalid preset member")
                         vol=number(opts.get("volume"))
                         if vol is None or not 0<=vol<=100:raise ValueError("Invalid preset volume")
                         mute=opts.get("mute")
-                        if mute not in (None,True,False):raise ValueError("Invalid mute")
+                        if mute is not None and type(mute) is not bool:raise ValueError("Invalid mute")
                         r["members"][pid]={"volume":vol,"mute":mute}
                 result[kind].append({"id":id,"name":name,**r})
         return result
     async def persist(self):
-        await self.store.async_save({"settings":self.settings,"revision":self.revision,"backups":self.backups})
+        await self.store.async_save({"settings":self.settings,"revision":self.revision,"backups":self.backups,"dashboard_auto_attempted":self.dashboard_auto_attempted})
+    async def claim_dashboard_setup(self):
+        async with self.settings_lock:
+            if self.dashboard_auto_attempted:return False
+            self.dashboard_auto_attempted=True
+            try:await self.persist()
+            except Exception:self.dashboard_auto_attempted=False;raise
+            return True
     async def save(self,value,revision):
         async with self.settings_lock:
             if revision!=self.revision:raise ValueError("Settings changed elsewhere; reload before saving")
@@ -274,7 +219,7 @@ class Runtime:
             except Exception:self.backups.pop();raise
         return b["id"]
     async def retention(self,_now):
-        await self.hass.async_add_executor_job(self.owner.engine.prune,self.settings["retention"])
+        await self.owner.prune("crescendo",self.settings["retention"])
     async def command(self,pid,action,value,context):
         p=self.inventory().get(pid)
         if not p or not p["visible"] or p["state"] in ("unavailable","unknown"):raise ValueError("Player unavailable or not configured")
@@ -333,4 +278,13 @@ class Runtime:
                 inv=self.inventory();leader=inv.get(ids[0])
                 if not leader or any(x not in inv or not inv[x]["visible"] or "group" not in inv[x]["caps"] or inv[x]["platform"]!=leader["platform"] for x in ids):raise ValueError("Preset grouping is not supported for these players")
                 commands.insert(0,(ids[0],"join",ids[1:]))
-        return await self.batch(commands,context)
+        results=await self.batch(commands,context)
+        favorite=p.get("favorite")
+        if favorite:
+            target=self.inventory().get(favorite["player"])
+            submitted=False
+            if target and target["visible"] and target["state"] not in ("unknown","unavailable") and all(x["submitted"] for x in results):
+                try:await self.media.play_favorite(target,favorite,context);submitted=True
+                except Exception:_LOGGER.warning("Preset favorite command was not submitted")
+            results.append({"id":favorite["player"],"action":"favorite","submitted":submitted})
+        return results

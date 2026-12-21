@@ -75,6 +75,7 @@ async def request(hass,connection,msg):
     try:
         if op=="snapshot":
             result={**r.snapshot(),"version":hass.data[DOMAIN]["version"]}
+        elif op=="claim_dashboard_setup":result=await r.claim_dashboard_setup()
         elif op=="save":result=await r.save(p["settings"],p["revision"])
         elif op=="command":result=await r.command(p["id"],p["action"],p.get("value"),context)
         elif op=="group_volume":result=await r.group_volume(p["ids"],p["volume"],p["mode"],context)
@@ -100,6 +101,7 @@ async def request(hass,connection,msg):
             result=await hass.async_add_executor_job(partial(fn,**filters))
         elif op in ("delete_history","clear_history"):
             if p.get("confirm") is not True:raise ValueError("Confirmation required")
+            if r.owner.shared:raise ValueError("Shared history deletion requires all consumers to agree")
             if op=="delete_history":result=await hass.async_add_executor_job(r.owner.engine.delete,int(p["id"]))
             else:await hass.async_add_executor_job(r.owner.engine.clear);result=True
         elif op=="replay":
@@ -116,10 +118,12 @@ async def request(hass,connection,msg):
             if not row or not row["media_id"] or row["media_type"] in ("unknown","custom"):raise ValueError("Replay is not supported for this record and player")
             await hass.services.async_call("media_player","play_media",{"entity_id":player["entity"],"media_content_id":row["media_id"],"media_content_type":row["media_type"]},blocking=True,context=context)
             result={"submitted":True}
-        elif op=="queue":
+        elif op in ("queue","queue_edit","favorites"):
             player=r.inventory().get(p["id"])
-            if not player or not player["visible"] or not player["queue"]:raise ValueError("Queue unavailable")
-            result=await hass.services.async_call("music_assistant","get_queue",{"entity_id":player["entity"],"limit":100},blocking=True,return_response=True,context=context)
+            if not player or not player["visible"] or player["state"] in ("unavailable","unknown"):raise ValueError("Player unavailable")
+            if op=="queue":result=await r.media.queue(player,context,p.get("offset",0))
+            elif op=="queue_edit":result=await r.media.edit(player,p,context)
+            else:result=await r.media.favorites(player,p["kind"],context,p.get("offset",0))
         elif op=="lyrics":
             player=r.inventory().get(p["id"])
             if not player or not player["visible"]:raise ValueError("Player unavailable")
