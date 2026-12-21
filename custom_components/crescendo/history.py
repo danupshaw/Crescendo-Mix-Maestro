@@ -155,6 +155,11 @@ class HistoryEngine:
             for sid in {s for s,_ in self.active.values()}:self._advance(sid,time.time() if now is None else now)
     def disconnect(self,pid,now=None):
         with self._transaction():self._detach(pid,time.time() if now is None else now)
+    def players(self):
+        """Return the latest recorded label for each historical registry identity."""
+        with self.lock:
+            return [dict(x) for x in self.db.execute(
+                "SELECT player,name,area FROM participants WHERE (player,session_id) IN (SELECT player,MAX(session_id) FROM participants GROUP BY player) ORDER BY name COLLATE NOCASE,player")]
     def query(self,search="",start=None,end=None,player=None,media_type=None,limit=100,offset=0):
         clauses=[];args=[]
         if search:

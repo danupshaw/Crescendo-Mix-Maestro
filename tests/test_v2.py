@@ -31,6 +31,7 @@ class V2Tests(unittest.TestCase):
             path=Path(d)/"journal.sqlite3"; engine=HistoryEngine(path)
             p={"id":"one","state":"playing","title":"One","artist":"Artist","album":"","media_type":"music","media_id":"track","source":"","artwork":"/api/media_player_proxy/fixture","duration":100}
             sid=engine.observe(p,100)
+            self.assertEqual(engine.players()[0]["player"],"one")
             out=io.BytesIO();Image.new("RGB",(32,32),"orange").save(out,"PNG")
             art_cache.put(engine,sid,("wrong","One","Artist"),out.getvalue())
             self.assertIsNone(art_cache.get(engine,sid))

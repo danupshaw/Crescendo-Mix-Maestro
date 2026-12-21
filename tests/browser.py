@@ -39,6 +39,7 @@ try:
    if name=="mobile-history":
     page.locator("crescendo-app summary").filter(has_text="Search & filters").click()
     assert page.locator("crescendo-app input[type=date]").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().width<=x.parentElement.getBoundingClientRect().width+1 && x.getBoundingClientRect().width>60)")
+    assert page.locator('crescendo-app select[data-filter="history-player"] option[value="removed-fixture"]').count()==1
     page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-history-filters.png")))
    page.close()
   page=go((390,844),"mixer-interaction","view=mixer&theme=dark")
@@ -49,15 +50,26 @@ try:
   slider=page.locator('crescendo-app input[data-input="master"]')
   slider.focus();slider.press("ArrowRight");page.wait_for_timeout(300)
   assert page.evaluate("fixture.commands.some(x=>x.mode==='relative')")
+  for el,vertical in [(slider,False),(page.locator('crescendo-app .channel input[data-input="volume"]').first,True)]:
+   b=el.bounding_box();count=page.evaluate("fixture.commands.length")
+   x=b["x"]+b["width"]*(.5 if vertical else .3);y=b["y"]+b["height"]*(.6 if vertical else .5)
+   page.mouse.move(x,y);page.mouse.down();page.mouse.move(x if vertical else b["x"]+b["width"]*.7,b["y"]+b["height"]*.25 if vertical else y,steps=6);page.mouse.up();page.wait_for_timeout(450)
+   assert page.evaluate("fixture.commands.length")>count,("drag",vertical)
   page.close()
   page=go((800,1000),"popup-base","theme=dark")
   assert page.locator("crescendo-app .player .progress").count()==0,"compact progress visible"
   page.locator("crescendo-app .player button[data-action=open]").first.click()
   page.locator("crescendo-app dialog[open]").wait_for()
   assert page.locator("crescendo-app dialog .progress").count()==1
+  page.locator("crescendo-app dialog .media-art.ready").wait_for()
+  page.wait_for_timeout(650)
+  assert page.locator("crescendo-app dialog .media-art").evaluate("(x)=>x.naturalWidth>0 && Number(getComputedStyle(x).opacity)>.99")
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-expanded-player.png")))
   page.locator('crescendo-app dialog button[data-action="art-full"]').click()
   assert page.locator("crescendo-app .art-mode").count()==1
+  page.locator("crescendo-app dialog .media-art.ready").wait_for()
+  page.wait_for_timeout(650)
+  assert page.locator("crescendo-app dialog .media-art").evaluate("(x)=>x.naturalWidth>0 && Number(getComputedStyle(x).opacity)>.99")
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-art-expanded.png")))
   page.locator('crescendo-app dialog button[data-action="art-full"]').click()
   assert page.locator("crescendo-app .expanded").count()==1
@@ -65,6 +77,12 @@ try:
   page.locator("crescendo-app .lyric-content").wait_for()
   page.locator('crescendo-app button[data-action="lyrics-back"]').click()
   page.keyboard.press("Escape");assert page.locator("crescendo-app dialog[open]").count()==0
+  pin=page.locator('crescendo-app .player[data-card-id="studio-fixture"] button[data-action="pin-player"]')
+  pin.click();page.wait_for_timeout(400)
+  assert page.evaluate("fixture.players.find(p=>p.id==='studio-fixture').pinned")
+  assert page.locator("crescendo-app dialog[open],crescendo-app .player.focused").count()==0
+  pin.click();page.wait_for_timeout(400)
+  assert not page.evaluate("fixture.players.find(p=>p.id==='studio-fixture').pinned")
   # Participation is independent even when playback would otherwise consolidate two players.
   page.evaluate("fixture.players.find(x=>x.id==='terrace-fixture').main=false; fixture.changeVolume('terrace-fixture',.25)")
   page.wait_for_timeout(400)

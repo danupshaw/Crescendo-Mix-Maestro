@@ -82,6 +82,7 @@ async def request(hass,connection,msg):
             result={**r.snapshot(),"version":hass.data[DOMAIN]["version"]}
         elif op=="pin":result=await r.pin(p["id"],p["pinned"])
         elif op=="refresh_volume":result=await r.refresh_volume(p["ids"],context,p.get("manual") is True)
+        elif op=="history_players":result=await hass.async_add_executor_job(r.owner.engine.players)
         elif op=="history_art":
             from .art_cache import get
             result=await hass.async_add_executor_job(get,r.owner.engine,int(p["id"]))
