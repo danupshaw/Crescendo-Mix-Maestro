@@ -1,0 +1,3 @@
+# Development governance
+
+Before work retrieve the current authoritative [Upshaw HA Design and Development Standards](https://github.com/danupshaw/Upshaw-HA-design-and-development-standards) using authorized access. Record its exact revision and version in development and release handoff. Follow all project-specific approved requirements and preserve the Crescendo visual identity. No private household information or source material may be published. Distribution is public via custom repository URL; do not submit to the default HACS catalog or any other public catalog. Do not publish 0.1.0 until the release gates are completed. Do not alter Foxy FM without authorization.

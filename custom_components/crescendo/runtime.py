@@ -1,0 +1,290 @@
+"""Registry-backed inventory, typed commands, persistent settings and event collection."""
+from __future__ import annotations
+import asyncio
+from copy import deepcopy
+from datetime import timedelta
+import json
+import logging
+import time
+from pathlib import Path
+import re
+from homeassistant.core import callback, Context
+from homeassistant.helpers import entity_registry as er, device_registry as dr, area_registry as ar
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.event import async_track_time_interval,async_call_later
+from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art
+from .journal_owner import acquire_owner,release_owner
+from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
+
+_LOGGER=logging.getLogger(__name__)
+DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
+          "background":"classic","accent":"fixed","border":"fixed","glow":"fixed","step":1,
+          "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
+          "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
+          "systems":[],"presets":[],"dashboard_path":"crescendo-media","fallback":"mascot"}
+PREFS={"name","icon","visible","pinned","order","category","maximum","background","accent","border","glow","fixed","lyrics_sensor"}
+ENUMS={"theme":{"auto","light","dark"},"layout":{"balanced","bubble","compact"},
+       "density":{"adaptive","comfortable","dense"},"background":{"classic","gradient","artwork","blur"},
+       "accent":{"fixed","artwork"},"border":{"fixed","artwork"},"glow":{"fixed","artwork"},
+       "focus_end":{"compact","keep","timeout"},"group_mode":{"relative","proportional","equal"},"fallback":{"mascot","note"}}
+ACTION={
+ "pause":("media_pause",None),"play":("media_play",None),"previous":("media_previous_track",None),"next":("media_next_track",None),
+ "stop":("media_stop",None),"on":("turn_on",None),"off":("turn_off",None),"volume":("volume_set","volume_level"),
+ "mute":("volume_mute","is_volume_muted"),"seek":("media_seek","seek_position"),"shuffle":("shuffle_set","shuffle"),
+ "repeat":("repeat_set","repeat"),"source":("select_source","source"),
+ "up":("volume_up",None),"down":("volume_down",None),"join":("join","group_members"),"unjoin":("unjoin",None)}
+
+class Runtime:
+    def __init__(self,hass,entry):
+        self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
+        self.store=Store(hass,1,"crescendo.settings",private=True)
+        self.settings=deepcopy(DEFAULTS);self.revision=0;self.settings_lock=asyncio.Lock()
+        self.dashboard_auto_attempted=False;self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+    async def start(self):
+        saved=await self.store.async_load()
+        if saved:
+            self.settings=self.validate_settings(saved.get("settings",{}))
+            self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.dashboard_auto_attempted=bool(saved.get("dashboard_auto_attempted",False))
+        self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
+        for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
+            self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
+        self.unsubs.append(async_track_time_interval(self.hass,self.retention,timedelta(hours=24)))
+        await self.retention(None)
+    async def stop(self):
+        for unsub in self.unsubs:unsub()
+        if self.notify_cancel:self.notify_cancel();self.notify_cancel=None
+        if hasattr(self,"owner"):await release_owner(self.hass,"crescendo",self.owner)
+    @callback
+    def changed(self,event):
+        if event.event_type=="state_changed" and not event.data.get("entity_id","").startswith("media_player."):return
+        self.notify()
+    @callback
+    def notify(self):
+        if not self.notify_cancel:self.notify_cancel=async_call_later(self.hass,.12,self.emit)
+    @callback
+    def emit(self,_now):
+        self.notify_cancel=None
+        for listener in list(self.listeners):listener()
+    def inventory(self,entity_id=None):
+        registry=er.async_get(self.hass);devices=dr.async_get(self.hass);areas=ar.async_get(self.hass)
+        if entity_id is not None:
+            entry=registry.async_get(entity_id)
+            entries={entity_id:entry} if entry and entity_id.startswith("media_player.") and not entry.disabled_by else {}
+        else:
+            entries={e.entity_id:e for e in registry.entities.values() if e.entity_id.startswith("media_player.") and not e.disabled_by}
+        records={}
+        # Unregistered transient entities are visible to identify, but cannot be enrolled
+        # or controlled because recycled ids cannot establish persistent identity.
+        for eid,e in entries.items():
+            if e.id in records:continue
+            state=self.hass.states.get(eid);a=state.attributes if state else {}
+            dev=devices.async_get(e.device_id) if e.device_id else None
+            area_id=e.area_id or (dev.area_id if dev else None);area=areas.async_get_area(area_id) if area_id else None
+            pref=self.settings["players"].get(e.id,{})
+            s=state.state if state else "unavailable"
+            m=metadata(a)
+            c=caps(a,s)
+            if pref.get("fixed"):c=[x for x in c if x not in ("volume","step")]
+            group_members=a.get("group_members") or []
+            if not isinstance(group_members,(list,tuple)):group_members=[]
+            records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
+               "platform":e.platform,"area":area.name if area else "Unassigned","state":s,
+               "category":pref.get("category") or ("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music"),
+               "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
+               "visible":pref.get("visible",False),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
+               "maximum":pref.get("maximum",100),"appearance":{k:pref.get(k,self.settings[k]) for k in ("background","accent","border","glow")},
+               "caps":c,"volume":number(a.get("volume_level")),"muted":bool(a.get("is_volume_muted")),
+               "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
+               "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":bool(a.get("shuffle")),
+               "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
+               "members":[member.id for x in group_members if isinstance(x,str) and (member:=registry.async_get(x)) is not None and not member.disabled_by],
+               "echo":echo_capable(e.platform,dev.model if dev else "",dev.model_id if dev else "",int(number(a.get("supported_features"),0))) and self.hass.services.has_service("media_player","play_media"),
+               "queue":e.platform=="music_assistant" and self.hass.services.has_service("music_assistant","get_queue"),
+               "favorites":e.platform=="music_assistant" and self.hass.services.has_service("music_assistant","get_library") and self.hass.services.has_service("music_assistant","play_media"),
+               **m,"artwork":safe_art(a.get("entity_picture"))}
+        return records
+    def history_resolver(self,eid):
+        if not self.settings["history_enabled"]:return {} if eid is None else None
+        records=self.inventory(eid)
+        visible={p["id"]:{**p,"artwork":history_art(p["artwork"])} for p in records.values() if p["visible"]}
+        # Only configured metadata sources of a logical system are monitored.
+        for system in self.settings["systems"]:
+            for key in ("volume","power"):
+                if system.get(key)!=system.get("media"):visible.pop(system.get(key),None)
+        if eid is None:return visible
+        return next((p for p in visible.values() if p["entity"]==eid),None)
+    def snapshot(self):
+        return {"settings":deepcopy(self.settings),"revision":self.revision,"players":list(self.inventory().values()),
+                "backups":[{"id":b["id"],"time":b["time"],"kind":b.get("kind","settings")} for b in self.backups],
+                "genius":self.hass.services.has_service("genius_lyrics","search_lyrics")}
+    @staticmethod
+    def validate_settings(value):
+        if not isinstance(value,dict):raise ValueError("Settings must be an object")
+        if len(json.dumps(value))>300000:raise ValueError("Settings too large")
+        result=deepcopy(DEFAULTS)
+        for k,options in ENUMS.items():
+            if k in value:
+                if value[k] not in options:raise ValueError("Invalid "+k)
+                result[k]=value[k]
+        for k,limit in {"step":(1,25),"volume_timing":(100,2000),"paused_timeout":(0,86400),"focus_timeout":(0,3600),"retention":(1,3650)}.items():
+            if k in value:
+                n=number(value[k])
+                if n is None or not limit[0]<=n<=limit[1]:raise ValueError("Invalid "+k)
+                result[k]=int(n)
+        for k in ("show_paused","history_enabled"):
+            if k in value:
+                if type(value[k]) is not bool:raise ValueError("Invalid "+k)
+                result[k]=value[k]
+        path=value.get("dashboard_path",result["dashboard_path"])
+        if not isinstance(path,str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)+",path) or len(path)>60:raise ValueError("Dashboard path must include a hyphen")
+        result["dashboard_path"]=path
+        prefs=value.get("players",{})
+        if not isinstance(prefs,dict) or len(prefs)>1000:raise ValueError("Invalid player settings")
+        for pid,fields in prefs.items():
+            if not isinstance(pid,str) or not pid or len(pid)>128 or not isinstance(fields,dict) or set(fields)-PREFS:raise ValueError("Invalid player setting")
+            p={}
+            for k,v in fields.items():
+                if k in ("visible","pinned","fixed"):
+                    if type(v) is not bool:raise ValueError("Invalid player flag")
+                    p[k]=v
+                elif k in ("maximum","order"):
+                    n=number(v)
+                    if n is None or not 0<=n<=(100 if k=="maximum" else 100000):raise ValueError("Invalid player number")
+                    p[k]=int(n)
+                elif k in ENUMS:
+                    if v not in ENUMS[k]:raise ValueError("Invalid appearance")
+                    p[k]=v
+                else:p[k]=clean(v,128)
+            result["players"][pid]=p
+        for kind in ("systems","presets"):
+            rows=value.get(kind,[])
+            if not isinstance(rows,list) or len(rows)>100:raise ValueError("Invalid "+kind)
+            ids=set();used=set()
+            for row in rows:
+                if not isinstance(row,dict):raise ValueError("Invalid "+kind)
+                id=clean(row.get("id"),80);name=clean(row.get("name"),100)
+                if not id or not name or id in ids:raise ValueError("Name and unique identity required")
+                ids.add(id)
+                if kind=="systems":
+                    r={k:clean(row.get(k),128) for k in ("media","volume","power")}
+                    members={x for x in r.values() if x}
+                    if not r["media"] or members&used:raise ValueError("Logical systems cannot overlap")
+                    used.update(members)
+                else:
+                    mem=row.get("members",{})
+                    if not isinstance(mem,dict) or not mem or len(mem)>100:raise ValueError("Select preset players")
+                    r={"members":{},"native":bool(row.get("native"))}
+                    favorite=row.get("favorite")
+                    if favorite:
+                        if not isinstance(favorite,dict) or favorite.get("kind") not in FAVORITE_TYPES or favorite.get("player") not in mem or not clean(favorite.get("uri"),2048):
+                            raise ValueError("Invalid preset favorite")
+                        r["favorite"]={k:clean(favorite.get(k),2048 if k=="uri" else 500) for k in ("player","kind","uri","name")}
+                    for pid,opts in mem.items():
+                        if not isinstance(pid,str) or not isinstance(opts,dict):raise ValueError("Invalid preset member")
+                        vol=number(opts.get("volume"))
+                        if vol is None or not 0<=vol<=100:raise ValueError("Invalid preset volume")
+                        mute=opts.get("mute")
+                        if mute is not None and type(mute) is not bool:raise ValueError("Invalid mute")
+                        r["members"][pid]={"volume":vol,"mute":mute}
+                result[kind].append({"id":id,"name":name,**r})
+        return result
+    async def persist(self):
+        await self.store.async_save({"settings":self.settings,"revision":self.revision,"backups":self.backups,"dashboard_auto_attempted":self.dashboard_auto_attempted})
+    async def claim_dashboard_setup(self):
+        async with self.settings_lock:
+            if self.dashboard_auto_attempted:return False
+            self.dashboard_auto_attempted=True
+            try:await self.persist()
+            except Exception:self.dashboard_auto_attempted=False;raise
+            return True
+    async def save(self,value,revision):
+        async with self.settings_lock:
+            if revision!=self.revision:raise ValueError("Settings changed elsewhere; reload before saving")
+            draft=self.validate_settings(value)
+            previous=self.settings;prev_revision=self.revision
+            self.settings=draft;self.revision+=1
+            try:await self.persist()
+            except Exception:self.settings=previous;self.revision=prev_revision;raise
+        self.owner.reconcile();await self.retention(None);self.notify()
+        return self.snapshot()
+    async def backup(self,kind,payload):
+        # These backups contain configuration, never credentials or access tokens.
+        if kind not in ("settings","dashboard"):raise ValueError("Invalid backup kind")
+        if kind=="dashboard" and (not isinstance(payload,dict) or len(json.dumps(payload))>2000000):raise ValueError("Invalid dashboard backup")
+        import uuid
+        b={"id":uuid.uuid4().hex,"time":time.time(),"kind":kind,"payload":deepcopy(self.settings if kind=="settings" else payload)}
+        async with self.settings_lock:
+            self.backups.append(b)
+            try:await self.persist()
+            except Exception:self.backups.pop();raise
+        return b["id"]
+    async def retention(self,_now):
+        await self.owner.prune("crescendo",self.settings["retention"])
+    async def command(self,pid,action,value,context):
+        p=self.inventory().get(pid)
+        if not p or not p["visible"] or p["state"] in ("unavailable","unknown"):raise ValueError("Player unavailable or not configured")
+        if action=="echo":
+            if not p["echo"] or not clean(value,500):raise ValueError("Echo command unavailable")
+            data={"entity_id":p["entity"],"media_content_type":"custom","media_content_id":clean(value,500)}
+            await self.hass.services.async_call("media_player","play_media",data,blocking=True,context=context)
+            return {"submitted":True}
+        if action not in ACTION:raise ValueError("Unsupported action")
+        service,field=ACTION[action];cap={"up":"step","down":"step","join":"group","unjoin":"group"}.get(action,action)
+        if cap not in p["caps"]:raise ValueError("Player does not support this action")
+        if action=="volume":
+            v=number(value)
+            if v is None or not 0<=v<=1:raise ValueError("Invalid volume")
+            value=min(v,p["maximum"]/100)
+            now=time.monotonic()
+            if now-self.last_action.get(pid,0)<.07:raise ValueError("Volume commands too frequent")
+            self.last_action[pid]=now
+        elif action=="up" and p["maximum"]<100:
+            raise ValueError("Use absolute volume for a configured maximum")
+        elif action in ("mute","shuffle") and type(value) is not bool:raise ValueError("Invalid toggle")
+        elif action=="repeat" and value not in ("off","one","all"):raise ValueError("Invalid repeat")
+        elif action=="source" and value not in p["sources"]:raise ValueError("Invalid source")
+        elif action=="seek":
+            if number(value) is None or not 0<=value<=(p["duration"] or 0):raise ValueError("Invalid position")
+        elif action=="join":
+            inv=self.inventory()
+            if not isinstance(value,list) or not value or any(x not in inv or x==pid or not inv[x]["visible"] or "group" not in inv[x]["caps"] or inv[x]["platform"]!=p["platform"] for x in value):raise ValueError("Invalid or incompatible group members")
+            value=[inv[x]["entity"] for x in dict.fromkeys(value)]
+        if not self.hass.services.has_service("media_player",service):raise ValueError("Service unavailable")
+        await self.hass.services.async_call("media_player",service,{"entity_id":p["entity"],**({field:value} if field else {})},blocking=True,context=context)
+        return {"submitted":True}
+    async def group_volume(self,ids,target,mode,context):
+        inv=self.inventory()
+        if not isinstance(ids,list) or len(ids)>200 or any(x not in inv or not inv[x]["visible"] for x in ids):raise ValueError("Invalid group")
+        members={x:inv[x] for x in ids if "volume" in inv[x]["caps"]}
+        volumes={x:p["volume"] for x,p in members.items()}
+        values=group_volumes(volumes,target,mode,{x:p["maximum"]/100 for x,p in members.items()})
+        return await self.batch([(x,"volume",v) for x,v in values.items()],context)
+    async def batch(self,commands,context):
+        result=[]
+        for pid,action,value in commands:
+            try:await self.command(pid,action,value,context);result.append({"id":pid,"action":action,"submitted":True})
+            except Exception:result.append({"id":pid,"action":action,"submitted":False})
+        return result
+    async def preset(self,id,context):
+        p=next((p for p in self.settings["presets"] if p["id"]==id),None)
+        if not p:raise ValueError("Preset not found")
+        commands=[]
+        for pid,v in p["members"].items():
+            commands.append((pid,"volume",v["volume"]/100))
+            if v["mute"] is not None:commands.append((pid,"mute",v["mute"]))
+        if p["native"]:
+            ids=list(p["members"])
+            if len(ids)>1:
+                inv=self.inventory();leader=inv.get(ids[0])
+                if not leader or any(x not in inv or not inv[x]["visible"] or "group" not in inv[x]["caps"] or inv[x]["platform"]!=leader["platform"] for x in ids):raise ValueError("Preset grouping is not supported for these players")
+                commands.insert(0,(ids[0],"join",ids[1:]))
+        results=await self.batch(commands,context)
+        favorite=p.get("favorite")
+        if favorite:
+            target=self.inventory().get(favorite["player"])
+            submitted=False
+            if target and target["visible"] and target["state"] not in ("unknown","unavailable") and all(x["submitted"] for x in results):
+                try:await self.media.play_favorite(target,favorite,context);submitted=True
+                except Exception:_LOGGER.warning("Preset favorite command was not submitted")
+            results.append({"id":favorite["player"],"action":"favorite","submitted":submitted})
+        return results

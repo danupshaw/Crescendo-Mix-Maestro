@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+dist/
+.pytest_cache/
+playwright-report/
+test-results/

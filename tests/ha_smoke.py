@@ -1,0 +1,68 @@
+"""Run against actual HA Core in an isolated synthetic installation of the release zip."""
+import asyncio, tempfile, zipfile
+from pathlib import Path
+from homeassistant import bootstrap
+from homeassistant.runner import RuntimeConfig
+from homeassistant.core import Context
+from homeassistant.helpers import entity_registry as er
+
+ROOT=Path(__file__).resolve().parents[1]
+async def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)
+        with zipfile.ZipFile(ROOT/"dist/crescendo-0.1.0.zip") as archive:archive.extractall(path)
+        (path/"configuration.yaml").write_text("homeassistant:\n  name: Crescendo fixture\nhttp:\n  server_port: 18123\nfrontend:\nlovelace:\n")
+        hass=await bootstrap.async_setup_hass(RuntimeConfig(config_dir=tmp))
+        assert hass is not None
+        try:
+            await hass.async_start()
+            flow=await hass.config_entries.flow.async_init("crescendo",context={"source":"user"})
+            assert flow["type"]=="form",flow
+            result=await hass.config_entries.flow.async_configure(flow["flow_id"],{})
+            assert result["type"]=="create_entry",result
+            entry=result["result"]
+            assert entry.state.value=="loaded",entry.state
+            data=hass.data["crescendo"]
+            assert data["version"]=="0.1.0"
+            runtime=data["runtime"]
+            registry=er.async_get(hass)
+            entity=registry.async_get_or_create("media_player","fixture","speaker",suggested_object_id="fixture_speaker")
+            attrs={"supported_features":4,"volume_level":0.4,"media_title":"Fixture track","media_artist":"Fixture artist","media_content_id":"fixture:track","media_content_type":"music"}
+            hass.states.async_set(entity.entity_id,"playing",attrs)
+            settings=runtime.snapshot()["settings"]
+            settings["players"][entity.id]={"visible":True,"maximum":60,"name":"Fixture speaker"}
+            await runtime.save(settings,runtime.revision)
+            assert await runtime.claim_dashboard_setup()
+            assert not await runtime.claim_dashboard_setup()
+            calls=[]
+            async def volume(call):calls.append(call.data)
+            hass.services.async_register("media_player","volume_set",volume)
+            await runtime.command(entity.id,"volume",0.95,Context())
+            assert calls[0]["entity_id"]==entity.entity_id and calls[0]["volume_level"]==0.6,calls
+            old_id=entity.entity_id
+            registry.async_update_entity(old_id,new_entity_id="media_player.fixture_renamed")
+            hass.states.async_remove(old_id)
+            hass.states.async_set("media_player.fixture_renamed","playing",attrs)
+            reused=registry.async_get_or_create("media_player","fixture","different",suggested_object_id=old_id.split(".")[1])
+            hass.states.async_set(reused.entity_id,"playing",attrs)
+            assert runtime.inventory()[entity.id]["entity"]=="media_player.fixture_renamed"
+            assert not runtime.inventory()[reused.id]["visible"]
+            await runtime.owner.queue.join()
+            assert runtime.owner.engine.query()
+            # Test independently registered resolver in both installation order and unload paths.
+            from custom_components.crescendo.journal_owner import acquire_owner,release_owner
+            other=await acquire_owner(hass,"second_fixture",lambda eid: {} if eid is None else None)
+            assert other is runtime.owner
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            runtime=data["runtime"]
+            assert runtime.owner is other
+            assert runtime.inventory()[entity.id]["visible"] and runtime.owner.engine.query()
+            assert not await runtime.claim_dashboard_setup()
+            await release_owner(hass,"second_fixture",other)
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert "runtime" not in data
+            assert "upshaw_media_history_v1" not in hass.data
+            print("PASS: packaged HA setup/config flow, version, real registry rename/reuse, service dispatch, settings persistence, journal, shared owner, reload/unload")
+        finally:
+            await hass.async_stop(force=True)
+asyncio.run(main())
