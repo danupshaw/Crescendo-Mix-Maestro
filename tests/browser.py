@@ -13,10 +13,13 @@ try:
   def go(viewport,name,query="",full=True):
    page=browser.new_page(viewport={"width":viewport[0],"height":viewport[1]},device_scale_factor=1)
    page.on("pageerror",lambda error:errors.append(str(error)))
+   page.on("console",lambda msg:print("browser:",msg.text) if "font" in msg.text.lower() else None)
    page.goto("http://127.0.0.1:8765/tests/demo.html?"+query)
    page.locator("crescendo-app .shell .version").wait_for()
+   page.evaluate("document.fonts.load('400 20px CrescendoSignature')")
    page.evaluate("document.fonts.ready")
-   page.wait_for_function("Array.from(document.fonts).some(f=>f.family==='Playwrite AU SA' && f.status==='loaded')")
+   fonts=page.evaluate("Array.from(document.fonts).map(f=>({family:f.family,status:f.status}))")
+   assert any(f["family"].strip('\"')=="CrescendoSignature" and f["status"]=="loaded" for f in fonts),fonts
    page.wait_for_timeout(400)
    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(name,"document overflow")
    assert page.locator("crescendo-app .shell").evaluate("(x)=>x.scrollWidth<=x.clientWidth+1"),(name,"shell overflow")
@@ -52,7 +55,7 @@ try:
   page.locator("crescendo-app .player button[data-action=open]").first.click()
   page.locator("crescendo-app dialog[open]").wait_for()
   assert page.locator("crescendo-app dialog .progress").count()==1
-  page.screenshot(path=str(ROOT/"docs/screenshots/expanded-player.png"))
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-expanded-player.png")))
   page.locator('crescendo-app dialog button[data-action="art-full"]').click()
   assert page.locator("crescendo-app .art-mode").count()==1
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-art-expanded.png")))
@@ -62,6 +65,13 @@ try:
   page.locator("crescendo-app .lyric-content").wait_for()
   page.locator('crescendo-app button[data-action="lyrics-back"]').click()
   page.keyboard.press("Escape");assert page.locator("crescendo-app dialog[open]").count()==0
+  # Participation is independent even when playback would otherwise consolidate two players.
+  page.evaluate("fixture.players.find(x=>x.id==='terrace-fixture').main=false; fixture.changeVolume('terrace-fixture',.25)")
+  page.wait_for_timeout(400)
+  assert page.locator('crescendo-app .player[data-card-id="kitchen-fixture"]').count()==1
+  assert page.locator('crescendo-app .player[data-card-id^="group:"]').count()==0
+  page.evaluate("fixture.players.find(x=>x.id==='terrace-fixture').main=true; fixture.changeVolume('terrace-fixture',.22)")
+  page.wait_for_timeout(400)
   group=page.locator('crescendo-app .player[data-card-id^="group:"] button[data-action=open]')
   assert group.count()==1
   group.click();page.screenshot(path=str(ROOT/"docs/screenshots/multiroom-group.png"))

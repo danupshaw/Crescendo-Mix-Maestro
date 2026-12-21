@@ -1,10 +1,9 @@
 export const CSS=`
-@font-face{font-family:"Playwrite AU SA";src:url("./PlaywriteAUSA.ttf") format("truetype");font-weight:100 400;font-display:swap}
 :host{display:block;min-width:0;height:100%;max-width:100%;color:var(--cr-text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.4}
 *{box-sizing:border-box}
 .shell{--cr-bg:#fff9f2;--cr-surface:#fffaf6;--cr-nested:#f9e9da;--cr-text:#2c1b13;--cr-muted:#795d4e;--cr-accent:#ff914d;--cr-accent-ink:#592807;--cr-line:#e3b18d;--cr-secondary:#5f9ea0;--cr-error:#a62c25;--cr-success:#22644e;--cr-overlay:#26160ed0;--cr-grad:linear-gradient(135deg,#fff,#ffb877);background:var(--cr-bg);color:var(--cr-text);min-height:100%;padding:14px clamp(10px,2.2vw,26px) max(24px,env(safe-area-inset-bottom));container-type:inline-size;max-width:100%;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-top:max(14px,env(safe-area-inset-top));padding-left:max(clamp(10px,2.2vw,26px),env(safe-area-inset-left));padding-right:max(clamp(10px,2.2vw,26px),env(safe-area-inset-right))}
 .shell.dark{--cr-bg:#161313;--cr-surface:#24201f;--cr-nested:#372b28;--cr-text:#fff3eb;--cr-muted:#cdb4a5;--cr-accent-ink:#28160b;--cr-line:#81573f;--cr-overlay:#080605dd;--cr-error:#ff9c90;--cr-success:#a3dfbd;--cr-grad:linear-gradient(135deg,#1c1c1c,#3d1f1f)}
-header{display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:12px}.logo{width:64px;height:64px;object-fit:contain;flex:none}.heading{min-width:0;flex:1}.heading h1{font-family:"Playwrite AU SA",cursive;font-size:clamp(23px,3.2vw,36px);font-weight:400;line-height:1.5;margin:0}.tagline{font-size:13px;color:var(--cr-muted)}.version{font-size:11px;color:var(--cr-muted);white-space:nowrap}
+header{display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:12px}.logo{width:64px;height:64px;object-fit:contain;flex:none}.heading{min-width:0;flex:1}.heading h1{font-family:CrescendoSignature,cursive;font-size:clamp(23px,3.2vw,36px);font-weight:400;line-height:1.5;margin:0}.tagline{font-size:13px;color:var(--cr-muted)}.version{font-size:11px;color:var(--cr-muted);white-space:nowrap}
 .nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;margin-bottom:14px;padding:2px 0}.nav button{white-space:nowrap;flex:none}.nav .sel,.tabs .sel{background:var(--cr-accent);color:var(--cr-accent-ink);border-color:var(--cr-accent)}
 button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border-radius:9999px;border:1px solid var(--cr-line);background:var(--cr-surface);padding:4px 15px;line-height:20px;min-height:0;max-width:100%;font-size:16px;transition:background .2s ease,color .2s ease,border-color .2s ease;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
 button.primary{background:var(--cr-accent);color:var(--cr-accent-ink);border-color:var(--cr-accent);font-weight:650}
@@ -32,7 +31,7 @@ details{border:1px solid var(--cr-line);border-radius:15px;background:var(--cr-s
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 
 /* 0.2: shared sizing and typography roles, with intentionally scrollable navigation/mixer. */
-.shell{--section-gap:14px;--control-gap:10px;--signature:"Playwrite AU SA",cursive;min-inline-size:0}
+.shell{--section-gap:14px;--control-gap:10px;--signature:CrescendoSignature,cursive;min-inline-size:0}
 .nav{padding:5px 3px 9px;scroll-padding-inline:5px;scrollbar-gutter:stable}
 .nav button,.tabs button,.signature,.player .name,.player h3,.expanded h2,.dialog-head h2{font-family:var(--signature);font-weight:400;line-height:1.65}
 .nav button,.tabs button{font-size:13px;line-height:20px}
@@ -142,7 +141,7 @@ dialog{max-height:calc(100dvh - max(28px,env(safe-area-inset-top) + env(safe-are
 @container(max-width:340px){.history-fields{grid-template-columns:1fr}.history-fields .wide{grid-column:auto}.player{grid-template-columns:70px minmax(0,1fr)}.player .volume .icon{width:24px;height:24px;min-height:24px;flex-basis:24px}.nav button{padding-inline:10px}}
 
 /* Explicit native select colors/appearance prevent white-on-white iOS controls. */
-.shell{color-scheme:light;--signature:"Playwrite AU SA",system-ui,sans-serif}
+.shell{color-scheme:light;--signature:CrescendoSignature,system-ui,sans-serif}
 .shell.dark{color-scheme:dark}
 select{appearance:none;-webkit-appearance:none;background-color:var(--cr-surface);color:var(--cr-text);padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--cr-text) 50%),linear-gradient(135deg,var(--cr-text) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 .heading h1{font-family:var(--signature);line-height:1.7}

@@ -17,8 +17,8 @@ const URLBASE=new URL(".",import.meta.url);
 // FontFace must be registered on the document: @font-face inside a shadow root
 // is not consistently resolved by Chromium and WebKit.
 const fontURL=new URL("PlaywriteAUSA.ttf",URLBASE);
-if(typeof FontFace!=="undefined"&&document.fonts&&!Array.from(document.fonts).some(f=>f.family==="Playwrite AU SA")){
- try{const face=new FontFace("Playwrite AU SA","url("+JSON.stringify(fontURL.href)+")",{weight:"100 400",display:"swap"});document.fonts.add(face);face.load().catch(()=>{});}catch{}
+if(typeof FontFace!=="undefined"&&document.fonts&&!Array.from(document.fonts).some(f=>f.family==="CrescendoSignature")){
+ try{const face=new FontFace("CrescendoSignature","url("+JSON.stringify(fontURL.href)+") format(\"truetype\")",{weight:"100 400",display:"swap"});document.fonts.add(face);face.load().catch(e=>console.warn("Crescendo signature font unavailable",e));}catch(e){console.warn("Crescendo signature font unavailable",e)}
 }
 const credits=[
  ["Foxy FM","https://github.com/danupshaw/Foxy-FM","Visual identity and media control reference · Dan Upshaw"],
@@ -63,8 +63,9 @@ class CrescendoApp extends HTMLElement{
  }
  theme(){let t=(this.draft||this.data?.settings)?.theme||"auto";return t==="auto"?(this._hass?.themes?.darkMode??matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"):t}
  get players(){return (this.data?.players||[]).filter(p=>p.visible).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name))}
- get presentations(){return consolidate(this.players,this.data?.settings||{}).filter(p=>p.main!==false)}
- player(id){return this.presentations.find(p=>p.id===id)||this.players.find(p=>p.id===id)}
+ get presentations(){return consolidate(this.players,this.data?.settings||{},"main")}
+ get mixerPresentations(){return consolidate(this.players,this.data?.settings||{},"mixer")}
+ player(id){return this.presentations.find(p=>p.id===id)||this.mixerPresentations.find(p=>p.id===id)||this.players.find(p=>p.id===id)}
  error(e){this.message=String(e?.message||e||"Request failed");this.messageError=true;this.messageScope=this.modal?"modal":this.view;this.renderMessage();clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>{this.message="";this.renderMessage()},6500)}
  note(s){this.message=s;this.messageError=false;this.messageScope=this.modal?"modal":this.view;this.renderMessage();clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>{this.message="";this.renderMessage()},3000)}
  renderMessage(){for(const el of this.shadowRoot.querySelectorAll(".message,.dialog-message")){const scope=el.classList.contains("dialog-message")?"modal":this.view;el.innerHTML=this.message&&this.messageScope===scope?'<div role="'+(this.messageError?"alert":"status")+'" class="toast '+(this.messageError?"error":"success")+'">'+esc(this.message)+'</div>':""}}
@@ -82,7 +83,7 @@ class CrescendoApp extends HTMLElement{
   const activeEl=this.shadowRoot.activeElement;const focusKey=activeEl?.dataset?.setting||activeEl?.dataset?.pref||activeEl?.dataset?.filter;const focusId=activeEl?.dataset?.id;const caret=activeEl?.selectionStart;
   const theme=this.theme();this.renderedTheme=theme;
   let content=!this.data?'<div class="empty">'+esc(this.message||"Connecting to Home Assistant…")+'</div>':this.view==="players"?this.playersView():this.view==="mixer"?this.mixer():this.view==="history"?this.historyView():this.view==="settings"?this.settingsView():this.creditsView();
-  this.shadowRoot.innerHTML='<style>'+CSS.replace('url("./PlaywriteAUSA.ttf")','url("'+new URL("PlaywriteAUSA.ttf",URLBASE)+'")')+'</style><div class="shell '+theme+' view-'+this.view+'" data-view="'+this.view+'">'+this.header()+'<div class="message"></div>'+content+this.modalHtml()+'</div>';
+  this.shadowRoot.innerHTML='<style>'+CSS+'</style><div class="shell '+theme+' view-'+this.view+'" data-view="'+this.view+'">'+this.header()+'<div class="message"></div>'+content+this.modalHtml()+'</div>';
   this.renderMessage();this.shadowRoot.querySelector(".shell").scrollTop=scroll;
   for(const detail of this.shadowRoot.querySelectorAll("details[data-section]"))if(this.sectionStates.has(detail.dataset.section))detail.open=this.sectionStates.get(detail.dataset.section);
   this.shadowRoot.querySelector(".nav").scrollLeft=navScroll;const mixer=this.shadowRoot.querySelector(".mixer");if(mixer)mixer.scrollLeft=mixScroll;
@@ -113,7 +114,7 @@ class CrescendoApp extends HTMLElement{
  (shown.length?'<div class="grid '+esc(this.data.settings.density)+'">'+shown.map(p=>card(p,this.data.settings,this.theme())).join("")+'</div>':'<div class="empty">'+Icon("audio-lines")+'<strong>No active players</strong><div>Use Find a player to open idle players or select players in Settings.</div>'+button("nav","Settings","settings")+'</div>')+
  (this.data.settings.presets.length?'<div class="section-title">Group presets</div><div class="toolbar">'+this.data.settings.presets.map(p=>button("preset",p.name,p.id,"speakers")).join("")+'</div>':"")
  }
- mixer(){const options=["All","Active",...this.presentations.filter(p=>p.group).map(p=>p.id)];if(!options.includes(this.mixerFilter))this.mixerFilter="All";const players=this.mixerPlayers(),adjust=players.filter(p=>capability(p,"volume")&&volumeKnown(p)),master=adjust.length?percent(adjust.reduce((n,p)=>n+p.volume,0)/adjust.length):null;
+ mixer(){const options=["All","Active",...this.mixerPresentations.filter(p=>p.group).map(p=>p.id)];if(!options.includes(this.mixerFilter))this.mixerFilter="All";const players=this.mixerPlayers(),adjust=players.filter(p=>capability(p,"volume")&&volumeKnown(p)),master=adjust.length?percent(adjust.reduce((n,p)=>n+p.volume,0)/adjust.length):null;
  return '<div class="mixer-toolbar"><select aria-label="Mixer filter" data-filter="mixer">'+options.map(k=>'<option value="'+esc(k)+'" '+(k===this.mixerFilter?"selected":"")+'>'+esc(this.player(k)?.name||k)+'</option>').join("")+'</select>'+iconButton("refresh-mixer","Refresh volume","","refresh")+iconButton("mute-all","Mute all","","volume-x")+iconButton("unmute-all","Unmute all","","volume-2")+'</div><div class="panel master"><div class="row"><strong class="signature grow">Master volume</strong><strong class="master-pct">'+(master==null?"—":master+"%")+'</strong></div>'+fader("master","","Whole-house master volume",master,100,!adjust.length)+'<div class="muted">'+esc(GROUPMODE[this.data.settings.group_mode])+' · '+adjust.length+' known adjustable</div></div><div class="mixer">'+players.map(p=>'<div class="channel" style="--vol:'+Math.max(0,Math.min(1,p.volume??0))+'">'+Icon(p.icon||"speaker")+'<button class="channel-name signature" data-action="open" data-id="'+esc(p.id)+'">'+esc(p.name)+'</button>'+volume(p,{vertical:true})+'</div>').join("")+'</div>'+(players.length?"":'<div class="empty">No players in this selection.</div>')}
  async refreshMixer(manual=false){const ids=this.mixerPlayers().map(p=>p.id);if(ids.length){let r=await this.invoke("refresh_volume",{ids,manual});if(manual&&r)this.note(r.length?"Refreshing selected volumes…":"No volume refresh needed or available")}}
  fullControls(p,includeFocus=true){
@@ -253,7 +254,7 @@ class CrescendoApp extends HTMLElement{
   else id=p.mediaId||id;
   await this.invoke("command",{id,action,value})
  }
- mixerPlayers(){let l=this.mixerFilter==="All"?this.players:this.mixerFilter==="Active"?this.players.filter(active):this.player(this.mixerFilter)?.group||[];return l.filter(p=>p.mixer!==false)}
+ mixerPlayers(){let l=this.mixerFilter==="All"?this.players:this.mixerFilter==="Active"?this.players.filter(active):this.mixerPresentations.find(p=>p.id===this.mixerFilter)?.group||[];return l.filter(p=>p.mixer!==false)}
  input=e=>{
   const el=e.target,d=el.dataset;
   if(d.input==="volume"||d.input==="master"){this.dragging=true;const t=d.id||"master";clearTimeout(this.pending.get(t));let val=Number(el.value)/100;const row=el.closest(".volume,.channel,.master");let display=row?.querySelector(".pct,.master-pct");el.closest(".console-fader")?.style.setProperty("--level",Number(el.value)/Number(el.max)*100+"%");if(display)display.textContent=el.value+"%";this.pending.set(t,setTimeout(()=>{this.pending.delete(t);this.slide(d.input,d.id,val)},this.data.settings.volume_timing));return}
