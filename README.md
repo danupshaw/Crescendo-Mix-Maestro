@@ -1,21 +1,19 @@
 <p align="center"><img src="artwork/crescendo-icon-light.png" alt="Crescendo conductor fox" width="190"></p>
 
 # Crescendo
-**Whole-home media orchestration**
+**Whole home media player orchestration**
 
-Target version: 0.2.0
+Target version: 0.3.0
 
-## Crescendo 0.2.0 — interface and reliability
+## Crescendo 0.3.0 — navigation and interface reliability
 
-**Update:** Back up Home Assistant, update Crescendo through its existing custom repository, restart, and open Crescendo in the sidebar. A previously installed Crescendo Lovelace dashboard is no longer needed; it is not deleted automatically.
+Update through the existing HACS custom repository, restart Home Assistant and reload the application. Back up first. An existing recognized Crescendo dashboard is retained; the application uses its route rather than creating another dashboard.
 
-- Selected-player enrollment, independent main-page/mixer participation, accessible arrangement, coordinated appearance modes, immediate pinning and independent focus.
-- Compact transport and Echo controls, in-popup artwork and lyrics modes, automatic Genius association where the installed provider exposes its monitored player.
-- Console faders, five-channel target on portrait mobile screens, known/unknown/fixed/unsupported volume states, selective rate-limited refresh.
-- Recent artwork-led history, collapsible filters, compact action menus and bounded local artwork thumbnails for newly observed playback.
-- Non-destructive migration of 0.1.0 preferences, with a private rollback backup; history remains in the existing shared journal.
-
-Live hardware, Companion App, and Marketplace update behavior require owner acceptance. No default catalog submission.
+- Active/All players and category filters, independent pinning and focus, browser-scoped interface continuity.
+- Compact borderless controls, nested artwork and lyrics navigation, coordinated native and internal routes.
+- Master mixer previews locally during dragging and commits the final requested volume on release.
+- Live appearance previews, artwork-derived gradients and automatic fallback; Genius association is automatic with a conditional manual fallback.
+- Existing settings, playlists, playback history and artwork retained; obsolete appearance settings migrate non-destructively.
 
 Crescendo is a central control surface for existing Home Assistant media players. Bring music, television, receivers and whole-home audio together, see what is playing, control compatible players, and keep a private listening and viewing journal. Crescendo complements Music Assistant rather than competing with it.
 
@@ -77,7 +75,7 @@ Create logical systems by assigning metadata/transport, volume and power roles. 
 
 History loads recent records automatically; filters apply across stored records, CSV export remains available, deletion is in record menus, and Clear history is in Settings. New history artwork is captured from the current native media-player image API, checked against playback identity, deduplicated and bounded to 64 MiB. Missing, expired or unavailable images use fallback artwork; old transient URLs are not reused as historical covers.
 
-Crescendo uses the native sidebar at `/crescendo`; links to `/crescendo/players`, `/crescendo/mixer`, `/crescendo/history` and `/crescendo/settings` remain supported. The old Lovelace installer is removed; previously created dashboards are left untouched. Review Dashboards in HA and remove the duplicate manually only after checking for user-created content. Standalone cards remain on the roadmap.
+Crescendo supports the native panel at `/crescendo` and existing five-view Crescendo dashboards at `/crescendo-media`; links to `/crescendo/players`, `/crescendo/mixer`, `/crescendo/history` and `/crescendo/settings` remain supported. The old Lovelace installer is removed; recognized existing dashboards are retained and their sidebar title is updated through Home Assistant by an administrator. Other dashboards are never modified or deleted. Standalone cards remain on the roadmap.
 
 Genius Lyrics is optional. [Install Genius Lyrics](https://github.com/robert-alfaro/genius-lyrics) as a custom integration, restart and configure it to monitor the relevant player. Crescendo uses the live monitored entity reference from Genius 0.3.x when available, otherwise prompts for a registry-backed manual sensor override.
 
@@ -91,15 +89,15 @@ Review release notes, make a Home Assistant backup and preserve existing Crescen
 
 Actual rendered application using synthetic media fixtures (not private household data or physical-device screenshots).
 
-<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/desktop-light.png" width="800" alt="Desktop light theme"></details>
-<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/mobile.png" width="390" alt="Mobile compact cards"></details>
-<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/settings-mobile.png" width="390" alt="Selected player settings"></details>
-<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/chromium-enroll.png" width="500" alt="Player selection"></details>
-<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
-<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
-<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
-<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
-<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
+<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/desktop-light.png" width="800" alt="Desktop light theme"></details>
+<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/mobile.png" width="390" alt="Mobile compact cards"></details>
+<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/settings-mobile.png" width="390" alt="Selected player settings"></details>
+<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-enroll.png" width="500" alt="Player selection"></details>
+<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
+<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
+<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
+<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
+<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
 
 ## Known limitations
 

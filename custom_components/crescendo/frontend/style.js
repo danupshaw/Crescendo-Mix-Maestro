@@ -150,4 +150,32 @@ select{appearance:none;-webkit-appearance:none;background-color:var(--cr-surface
 .channel{display:grid;grid-row:span 7;grid-template-rows:subgrid;justify-items:center;align-items:center;gap:6px}
 .channel-name{min-height:64px;align-self:stretch}
 @container(max-width:550px){.nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;padding:4px 0 8px}.nav button{font-size:10px;padding:4px 2px;flex-direction:column;gap:1px;line-height:18px;min-height:42px;white-space:nowrap}.nav svg{width:16px;height:16px}.channel-name{font-size:10px;line-height:1.8!important;min-height:66px}.heading h1{font-size:24px}.history-tools details{min-width:0}.history-fields{gap:8px}}
+
+/* 0.3 shared control, typography and dialog roles */
+button.icon,button.icon.primary,button.icon.selected,.player .controls button.icon.primary,.popup-art>button{background:transparent;border-color:transparent;color:inherit;box-shadow:none}
+button.icon.selected,button.icon.primary,.player .controls button.icon.primary{color:var(--cr-accent);font-weight:normal}
+button.icon:focus-visible{outline:2px solid var(--cr-secondary);outline-offset:1px}
+button.selected:not(.icon),.nav .sel,.tabs .sel{color:var(--cr-text);background:var(--cr-surface);border:1px solid var(--cr-line);box-shadow:0 0 8px 2px #ff914d85;transition:none}
+.tabs{padding:9px 7px;gap:9px}.tabs button{background:var(--cr-surface)}.visibility{margin-bottom:0}
+.pct,.master-pct,.volume .pct{font-family:var(--signature);font-weight:400;line-height:1.75}
+.master-pct{font-size:20px}.volume .pct{font-size:11px;min-width:31px}
+.player .volume{gap:3px}.player .volume input{flex:1;min-width:26px}.player .volume .icon{width:26px;height:30px;min-height:30px;flex-basis:26px}
+.player .volume svg{width:17px;height:17px}
+.expanded{grid-template-columns:1fr;gap:10px}.expanded .popup-art{width:min(100%,315px);max-width:100%}
+.popup-art{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:end;gap:3px}
+.popup-art .art{grid-column:2;width:100%;max-width:none!important;margin:0}.popup-art>button{grid-column:3;position:static;align-self:end}
+.art-mode .popup-art{width:min(100%,calc(65dvh + 74px),724px)}
+.expanded .controls.transport{flex-wrap:nowrap;justify-content:center;gap:clamp(2px,1vw,12px)}.expanded .controls.transport .icon{width:32px;height:38px;min-height:38px;flex:0 1 36px}
+.expanded .artist.signature{font-size:16px;font-weight:400;line-height:1.8}
+dialog{position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));max-width:calc(100% - 16px);max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));margin:auto}
+.dialog-head{position:sticky;top:-16px;padding:8px 0;background:var(--cr-bg);z-index:4}
+.mixer{grid-template-rows:30px auto 26px 174px 30px minmax(0,auto)}
+.channel{grid-row:span 6;gap:3px;padding-bottom:5px}.channel-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:2px}.channel-top>svg{width:19px;height:19px;color:var(--cr-secondary)}
+.channel-name{min-height:43px}.channel-actions{width:100%;justify-content:space-between}.volume-state:empty{display:none}
+.record-menu{min-width:max-content;white-space:nowrap}.record-menu button{white-space:nowrap;overflow-wrap:normal}
+.player.gradient{background:linear-gradient(135deg,color-mix(in srgb,var(--card-palette,var(--cr-accent)) 43%,var(--cr-surface)),color-mix(in srgb,var(--card-palette2,var(--cr-accent)) 55%,var(--cr-surface)))}
+.player.gradient .art{box-shadow:0 3px 9px #0006,0 0 3px #fff7}.player.blur .backdrop img{filter:blur(5px)}
+.unit-field{display:flex;align-items:center;gap:6px}.unit-field input{max-width:110px}.appearance-sample{max-width:440px;margin-bottom:14px}
+@container(max-width:420px){.player,.player.compact{grid-template-columns:72px minmax(0,1fr);gap:6px;padding:9px}.player .volume .icon{width:25px;flex-basis:25px}.channel-name{min-height:45px}.nav{padding:7px 4px 10px}.expanded .controls.transport{gap:3px}}
+@container(max-width:340px){.player,.player.compact{grid-template-columns:60px minmax(0,1fr);gap:5px;padding:8px}.player .volume{gap:2px}.player .volume .icon{width:23px;flex-basis:23px}.player .volume input{min-width:24px}.player .volume .pct{min-width:29px}}
 `;

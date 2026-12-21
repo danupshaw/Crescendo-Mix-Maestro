@@ -22,7 +22,7 @@ DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
           "card_appearance":"classic","step":1,
           "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
           "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
-          "systems":[],"presets":[],"fallback":"mascot"}
+          "systems":[],"presets":[],"fallback":"note"}
 PREFS={"name","icon","visible","main","mixer","pinned","order","category","maximum","card_appearance","fixed","lyrics_sensor"}
 ENUMS={"theme":{"auto","light","dark"},"layout":{"balanced","bubble","compact"},
        "density":{"adaptive","comfortable","dense"},"card_appearance":{"classic","gradient","artwork","blur"},
@@ -46,9 +46,12 @@ class Runtime:
             if saved.get("schema",1)<2:
                 backup=Store(self.hass,1,"crescendo.settings.v1-backup",private=True)
                 if await backup.async_load() is None:await backup.async_save(saved)
+            if saved.get("schema",1)<3:
+                backup=Store(self.hass,1,"crescendo.settings.v2-backup",private=True)
+                if await backup.async_load() is None:await backup.async_save(saved)
             self.settings=self.validate_settings(saved.get("settings",{}))
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
-            if saved.get("schema",1)<2:await self.persist()
+            if saved.get("schema",1)<3:await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
@@ -209,7 +212,7 @@ class Runtime:
                 result[kind].append({"id":id,"name":name,**r})
         return result
     async def persist(self):
-        await self.store.async_save({"schema":2,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
+        await self.store.async_save({"schema":3,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
     async def resolve_lyrics(self,player):
         from .lyrics_adapter import status
         manual=self.settings["players"].get(player["id"],{}).get("lyrics_sensor")
@@ -227,6 +230,21 @@ class Runtime:
         if not self.hass.services.has_service("genius_lyrics","search_lyrics"):return
         for player in self.inventory().values():
             if player["visible"]:await self.resolve_lyrics(player)
+    async def lyrics_override(self,pid,sensor):
+        from .lyrics_adapter import association
+        p=self.inventory().get(pid)
+        if not p or not p["visible"] or not isinstance(sensor,str):raise ValueError("Invalid player or sensor")
+        target,kind=association(self.hass,p,sensor)
+        if not target or kind!="manual":raise ValueError("Invalid Genius sensor")
+        existing,status=await self.resolve_lyrics(p)
+        if existing or status not in ("unmatched","ambiguous"):raise ValueError("Manual association is not required")
+        async with self.settings_lock:
+            if self.genius_bindings.get(sensor) not in (None,pid):raise ValueError("Sensor already associated with another player")
+            old=deepcopy(self.settings);rev=self.revision
+            self.settings["players"][pid]["lyrics_sensor"]=sensor;self.revision+=1
+            try:await self.persist()
+            except Exception:self.settings=old;self.revision=rev;raise
+        self.notify();return True
     async def pin(self,pid,pinned):
         if type(pinned) is not bool:raise ValueError("Invalid pin")
         async with self.settings_lock:
@@ -312,13 +330,17 @@ class Runtime:
         if not self.hass.services.has_service("media_player",service):raise ValueError("Service unavailable")
         await self.hass.services.async_call("media_player",service,{"entity_id":p["entity"],**({field:value} if field else {})},blocking=True,context=context)
         return {"submitted":True}
-    async def group_volume(self,ids,target,mode,context):
+    async def group_volume(self,ids,target,mode,context,baseline=None):
         inv=self.inventory()
         if not isinstance(ids,list) or len(ids)>200 or any(x not in inv or not inv[x]["visible"] for x in ids):raise ValueError("Invalid group")
         members={x:inv[x] for x in ids if "volume" in inv[x]["caps"]}
         volumes={x:p["volume"] for x,p in members.items()}
+        if baseline is not None:
+            if not isinstance(baseline,dict) or set(baseline)!=set(ids) or any(type(v) not in (int,float) or not 0<=v<=1 for v in baseline.values()):raise ValueError("Invalid gesture baseline")
+            volumes={x:baseline[x] for x,p in members.items() if p["volume"] is not None and p["mixer"]}
         values=group_volumes(volumes,target,mode,{x:p["maximum"]/100 for x,p in members.items()})
-        return (await self.batch([(x,"volume",v) for x,v in values.items()],context))+[{"id":x,"action":"volume","submitted":False} for x in members if x not in values]
+        results=await self.batch([(x,"volume",v) for x,v in values.items()],context)
+        return [{**x,"target":values[x["id"]]} for x in results]+[{"id":x,"action":"volume","submitted":False} for x in ids if x not in values]
     async def batch(self,commands,context):
         result=[]
         for pid,action,value in commands:

@@ -53,11 +53,25 @@ try:
   for el,vertical in [(slider,False),(page.locator('crescendo-app .channel input[data-input="volume"]').first,True)]:
    b=el.bounding_box();count=page.evaluate("fixture.commands.length")
    x=b["x"]+b["width"]*(.5 if vertical else .3);y=b["y"]+b["height"]*(.6 if vertical else .5)
-   page.mouse.move(x,y);page.mouse.down();page.mouse.move(x if vertical else b["x"]+b["width"]*.7,b["y"]+b["height"]*.25 if vertical else y,steps=6);page.mouse.up();page.wait_for_timeout(450)
+   page.mouse.move(x,y);page.mouse.down();page.mouse.move(x if vertical else b["x"]+b["width"]*.7,b["y"]+b["height"]*.25 if vertical else y,steps=6);
+   if not vertical:
+    page.wait_for_timeout(700)
+    assert page.evaluate("fixture.commands.length")==count,"master dispatched during drag pause"
+   page.mouse.up();page.wait_for_timeout(450)
+   if not vertical:assert page.evaluate("fixture.commands.length")==count+1,"master final dispatch count"
    assert page.evaluate("fixture.commands.length")>count,("drag",vertical)
   page.close()
   page=go((800,1000),"popup-base","theme=dark")
   assert page.locator("crescendo-app .player .progress").count()==0,"compact progress visible"
+  assert page.locator('crescendo-app .player[data-card-id="idle-fixture"]').count()==0
+  page.locator('crescendo-app button[data-action=visibility][data-id="All players"]').click()
+  assert page.locator('crescendo-app .player[data-card-id="idle-fixture"]').count()==1
+  page.locator('crescendo-app .player[data-card-id="idle-fixture"] button[data-action=pin-player]').click()
+  page.locator('crescendo-app button[data-action=visibility][data-id="Active"]').click()
+  assert page.locator('crescendo-app .player[data-card-id="idle-fixture"]').count()==1
+  page.locator('crescendo-app .player[data-card-id="idle-fixture"] button[data-action=pin-player]').click()
+  assert page.locator('crescendo-app .player[data-card-id="idle-fixture"]').count()==0
+  assert page.locator('crescendo-app .player button[data-action=up], crescendo-app .player button[data-action=down]').count()==0
   page.locator("crescendo-app .player button[data-action=open]").first.click()
   page.locator("crescendo-app dialog[open]").wait_for()
   assert page.locator("crescendo-app dialog .progress").count()==1
@@ -75,7 +89,8 @@ try:
   assert page.locator("crescendo-app .expanded").count()==1
   page.locator('crescendo-app dialog button[data-action="lyrics"]').click()
   page.locator("crescendo-app .lyric-content").wait_for()
-  page.locator('crescendo-app button[data-action="lyrics-back"]').click()
+  page.locator('crescendo-app dialog button[data-action="close"]').click()
+  assert page.locator("crescendo-app dialog .expanded").count()==1
   page.keyboard.press("Escape");assert page.locator("crescendo-app dialog[open]").count()==0
   pin=page.locator('crescendo-app .player[data-card-id="studio-fixture"] button[data-action="pin-player"]')
   pin.click();page.wait_for_timeout(400)
@@ -138,6 +153,18 @@ try:
   page.locator('crescendo-app dialog button[data-action="favorite-select"]').click()
   assert page.locator('crescendo-app').get_by_text("Fixture favorite").count()==1
   page.screenshot(path=str(ROOT/"docs/screenshots/preset-favorite.png"))
+  page.close()
+  # Representative native route changes and reconstruction (simulated HA shell).
+  page=go((390,844),"navigation-continuity","")
+  page.evaluate("history.replaceState(null,'','/crescendo-media/players');window.dispatchEvent(new Event('location-changed'))")
+  for view in ("mixer","history","settings","credits","players","mixer"):
+   page.locator(f'crescendo-app button[data-action=nav][data-id="{view}"]').click()
+   assert page.evaluate("location.pathname")=="/crescendo-media/"+view
+   assert page.locator(f'crescendo-app .shell.view-{view}').count()==1
+  page.evaluate("history.pushState(null,'','/crescendo-media/history');window.dispatchEvent(new Event('location-changed'))")
+  assert page.locator("crescendo-app .shell.view-history").count()==1
+  page.go_back()
+  assert page.locator("crescendo-app .shell.view-mixer").count()==1
   page.close()
   assert not errors,errors
   browser.close()

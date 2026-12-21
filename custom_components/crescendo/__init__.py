@@ -37,15 +37,31 @@ async def async_setup_entry(hass,entry):
     data["runtime"]=runtime;data["version"]=version
     try:
         await runtime.start()
+        runtime.legacy_dashboard=await legacy_dashboard(hass)
         await panel_custom.async_register_panel(hass=hass,frontend_url_path=PANEL,
           webcomponent_name="crescendo-panel",module_url=f"{STATIC}/crescendo.js?v={version}",
-          sidebar_title="Crescendo",sidebar_icon="mdi:music-clef-treble",require_admin=True,embed_iframe=False)
+          sidebar_title=None if runtime.legacy_dashboard else "Crescendo",sidebar_icon="mdi:music-clef-treble",require_admin=True,embed_iframe=False)
     except Exception:
         _LOGGER.exception("Could not set up Crescendo")
         if hasattr(runtime,"owner"):await runtime.stop()
         data.pop("runtime",None)
         raise
     return True
+
+async def legacy_dashboard(hass):
+    """Recognize only the exact old generated dashboard; never create or delete it."""
+    try:
+        from homeassistant.components.lovelace import LOVELACE_DATA
+        dashboard=hass.data[LOVELACE_DATA].dashboards.get("crescendo-media")
+        if not dashboard or not dashboard.config or not dashboard.config.get("show_in_sidebar"):return None
+        if dashboard.config.get("title") not in ("Crescendo Media","Crescendo"):return None
+        content=await dashboard.async_load(False)
+        views=content.get("views",[])
+        expected=[{"title":v.title(),"path":v,"type":"panel","cards":[{"type":"custom:crescendo-view","view":v}]} for v in ("players","mixer","history","settings","credits")]
+        if views==expected:return dashboard.config.get("id")
+    except Exception:
+        _LOGGER.debug("Legacy dashboard unavailable",exc_info=True)
+    return None
 
 async def async_unload_entry(hass,entry):
     data=hass.data[DOMAIN]
@@ -79,7 +95,7 @@ async def request(hass,connection,msg):
     p=msg["payload"];op=msg["op"];context=Context(user_id=connection.user.id)
     try:
         if op=="snapshot":
-            result={**r.snapshot(),"version":hass.data[DOMAIN]["version"]}
+            result={**r.snapshot(),"version":hass.data[DOMAIN]["version"],"legacy_dashboard":getattr(r,"legacy_dashboard",None)}
         elif op=="pin":result=await r.pin(p["id"],p["pinned"])
         elif op=="refresh_volume":result=await r.refresh_volume(p["ids"],context,p.get("manual") is True)
         elif op=="history_players":result=await hass.async_add_executor_job(r.owner.engine.players)
@@ -88,7 +104,7 @@ async def request(hass,connection,msg):
             result=await hass.async_add_executor_job(get,r.owner.engine,int(p["id"]))
         elif op=="save":result=await r.save(p["settings"],p["revision"])
         elif op=="command":result=await r.command(p["id"],p["action"],p.get("value"),context)
-        elif op=="group_volume":result=await r.group_volume(p["ids"],p["volume"],p["mode"],context)
+        elif op=="group_volume":result=await r.group_volume(p["ids"],p["volume"],p["mode"],context,p.get("baseline"))
         elif op=="mute_all":
             inv=r.inventory();ids=p["ids"];mute=p["mute"]
             if not isinstance(ids,list) or len(ids)>200 or type(mute)is not bool or any(x not in inv or not inv[x]["visible"] for x in ids):raise ValueError("Invalid mixer selection")
@@ -134,6 +150,7 @@ async def request(hass,connection,msg):
             if op=="queue":result=await r.media.queue(player,context,p.get("offset",0))
             elif op=="queue_edit":result=await r.media.edit(player,p,context)
             else:result=await r.media.favorites(player,p["kind"],context,p.get("offset",0))
+        elif op=="lyrics_override":result=await r.lyrics_override(p["id"],p["sensor"])
         elif op=="lyrics":
             player=r.inventory().get(p["id"])
             if not player or not player["visible"]:raise ValueError("Player unavailable")

@@ -1,4 +1,4 @@
-"""Non-destructive, idempotent 0.1 → 0.2 settings migration."""
+"""Non-destructive, idempotent 0.1/0.2 → 0.3 settings migration."""
 from copy import deepcopy
 
 MODES={"classic","gradient","artwork","blur"}
@@ -11,6 +11,7 @@ def migrate(value):
         for k in ("background","accent","border","glow"):p.pop(k,None)
     appearance(result)
     result.pop("dashboard_path",None)
+    result.pop("fallback",None)
     for p in result.get("players",{}).values():
         appearance(p)
         if p.get("visible"):
