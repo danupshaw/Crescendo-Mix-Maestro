@@ -1,0 +1,1 @@
+{"config":{"step":{"user":{"title":"Set up Crescendo","description":"Create a local whole-home media control panel. Select participating players in Crescendo settings; no playback commands are sent during setup."}},"abort":{"already_configured":"Crescendo is already configured."}}}

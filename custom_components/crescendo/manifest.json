@@ -1,0 +1,13 @@
+{
+  "domain":"crescendo",
+  "name":"Crescendo",
+  "version":"0.1.0",
+  "config_flow":true,
+  "documentation":"https://github.com/danupshaw/Crescendo-Mix-Maestro",
+  "issue_tracker":"https://github.com/danupshaw/Crescendo-Mix-Maestro/issues",
+  "codeowners":["@danupshaw"],
+  "dependencies":["frontend","http","panel_custom","websocket_api"],
+  "after_dependencies":["media_player","lovelace","genius_lyrics","alexa_media","music_assistant"],
+  "iot_class":"local_push",
+  "integration_type":"service"
+}
