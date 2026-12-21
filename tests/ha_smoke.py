@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)
-        with zipfile.ZipFile(ROOT/"dist/crescendo-0.2.0.zip") as archive:archive.extractall(path)
+        with zipfile.ZipFile(ROOT/"dist/crescendo-0.3.0.zip") as archive:archive.extractall(path)
         (path/"configuration.yaml").write_text("homeassistant:\n  name: Crescendo fixture\nhttp:\n  server_port: 18123\nfrontend:\nlovelace:\n")
         hass=await bootstrap.async_setup_hass(RuntimeConfig(config_dir=tmp))
         assert hass is not None
@@ -23,7 +23,7 @@ async def main():
             entry=result["result"]
             assert entry.state.value=="loaded",entry.state
             data=hass.data["crescendo"]
-            assert data["version"]=="0.2.0"
+            assert data["version"]=="0.3.0"
             runtime=data["runtime"]
             registry=er.async_get(hass)
             entity=registry.async_get_or_create("media_player","fixture","speaker",suggested_object_id="fixture_speaker")
@@ -61,6 +61,15 @@ async def main():
             hass.services.async_register("media_player","volume_set",volume)
             await runtime.command(entity.id,"volume",0.95,Context())
             assert calls[0]["entity_id"]==entity.entity_id and calls[0]["volume_level"]==0.6,calls
+            # Baseline is the start of the gesture, not the later device report.
+            other_player=registry.async_get_or_create("media_player","fixture","other_volume",suggested_object_id="other_volume")
+            hass.states.async_set(other_player.entity_id,"playing",{**attrs,"volume_level":0.8})
+            draft=runtime.snapshot()["settings"];draft["players"][other_player.id]={"visible":True}
+            await runtime.save(draft,runtime.revision)
+            runtime.last_action.clear();calls.clear()
+            results=await runtime.group_volume([entity.id,other_player.id],0.5,"relative",Context(),{entity.id:0.2,other_player.id:0.4})
+            assert len(calls)==2 and all(r["submitted"] for r in results),results
+            assert abs(calls[0]["volume_level"]-0.4)<0.001 and abs(calls[1]["volume_level"]-0.6)<0.001,calls
             old_id=entity.entity_id
             registry.async_update_entity(old_id,new_entity_id="media_player.fixture_renamed")
             hass.states.async_remove(old_id)

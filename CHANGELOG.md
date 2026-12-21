@@ -1,3 +1,8 @@
+## 0.3.0
+
+- Refine navigation, session continuity, player layouts, mixer gesture handling, and settings appearance previews.
+- Preserve existing configuration and playback history through a versioned settings migration.
+
 # Changelog
 
 ## 0.2.0 — interface and reliability

@@ -1,11 +1,9 @@
-## Crescendo 0.2.0 — interface and reliability
+## Crescendo 0.3.0 — Whole home media player orchestration
 
-**Update:** Back up Home Assistant, update Crescendo through its existing custom repository, restart, and open Crescendo in the sidebar. A previously installed Crescendo Lovelace dashboard is no longer needed; it is not deleted automatically.
+- Compact media controls, Active/All filtering, artwork and lyrics nested views, and borderless icons.
+- Browser-scoped navigation continuity, coordinated routes, independent pin and focus.
+- Master mixer commits on release using captured starting volumes; preserves relative, proportional and equal modes.
+- Live artwork appearance preview, automatic fallback, refined gradients, and simplified settings.
+- Versioned configuration migration retains enrolled players, presets, logical systems and the existing history journal.
 
-- Selected-player enrollment, independent main-page/mixer participation, accessible arrangement, coordinated appearance modes, immediate pinning and independent focus.
-- Compact transport and Echo controls, in-popup artwork and lyrics modes, automatic Genius association where the installed provider exposes its monitored player.
-- Console faders, five-channel target on portrait mobile screens, known/unknown/fixed/unsupported volume states, selective rate-limited refresh.
-- Recent artwork-led history, collapsible filters, compact action menus and bounded local artwork thumbnails for newly observed playback.
-- Non-destructive migration of 0.1.0 preferences, with a private rollback backup; history remains in the existing shared journal.
-
-Live hardware, Companion App, and Marketplace update behavior require owner acceptance. No default catalog submission.
+Update through the same custom HACS repository, back up Home Assistant, restart and reload the application. The optional Genius history link is not included: reliable authoritative per-record song URLs have not been verified.
