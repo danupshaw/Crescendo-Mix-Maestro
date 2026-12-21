@@ -67,6 +67,8 @@ try:
   assert row.locator("button").count()==7
   assert row.evaluate("(x)=>[...x.children].every(b=>b.getBoundingClientRect().right<=x.getBoundingClientRect().right+1)")
   assert page.locator("crescendo-app dialog").evaluate("(x)=>x.getBoundingClientRect().top>=0 && x.getBoundingClientRect().bottom<=innerHeight")
+  page.locator("crescendo-app dialog .media-art.ready").wait_for()
+  page.wait_for_timeout(650)
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-mobile-expanded.png")))
   page.close()
   page=go((800,1000),"popup-base","theme=dark")

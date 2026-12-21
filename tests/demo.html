@@ -22,7 +22,7 @@ const settings={players:Object.fromEntries(players.map(p=>[p.id,{visible:true,ma
 const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 let revision=0,subscribers=[],commands=[];window.fixture={players,settings,commands,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
 const app=document.querySelector("crescendo-app");
-if(params.get("native"))history.replaceState(null,"","/crescendo-media/players");
+if(params.get("native"))window.history.replaceState(null,"","/crescendo-media/players");
 app.setConfig({view:params.get("view")||"players"});
 app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscribers.push(fn);return()=>subscribers=subscribers.filter(x=>x!==fn)}},async callWS(msg){
  const p=msg.payload||{};
