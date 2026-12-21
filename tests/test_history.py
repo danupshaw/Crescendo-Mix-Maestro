@@ -83,6 +83,15 @@ class HistoryTests(unittest.TestCase):
         self.h.observe(player(),100)
         with ThreadPoolExecutor(4) as pool:self.assertTrue(all(len(x)==1 for x in pool.map(lambda _:owner.engine.query(),range(30))))
         self.assertFalse(owner.release("crescendo"));self.assertTrue(owner.release("foxy"))
+    def test_failed_transaction_restores_runtime_state(self):
+        h=self.h;h.observe(player(),100)
+        h.db.execute("CREATE TRIGGER abort_participant BEFORE INSERT ON participants BEGIN SELECT RAISE(ABORT,'test failure'); END")
+        with self.assertRaises(sqlite3.IntegrityError):h.observe(player("new",media_id="other"),101)
+        self.assertNotIn("new",h.active)
+        self.assertEqual(len(h.query()),1)
+    def test_sparse_title_same_player_continues(self):
+        h=self.h;h.observe(player(artist="",media_id=""),100);h.observe(player(artist="",media_id="",at=101),101)
+        self.assertEqual(len(h.query()),1)
     def test_large_fixture(self):
         rows=[{"media_title":f"Track {i}","artist":"Fixture","echo_used":"A","timestamp":f"2025-01-{i%28+1:02}T00:{i%60:02}:00+00:00"} for i in range(10000)]
         self.assertEqual(self.h.import_legacy(rows),10000);self.assertEqual(len(self.h.query(limit=1000)),500);self.assertEqual(len(self.h.query(search="Track 999")),11)

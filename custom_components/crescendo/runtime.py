@@ -106,11 +106,13 @@ class Runtime:
         if saved:
             self.settings=self.validate_settings(saved.get("settings",{}))
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[])
-        owner=self.hass.data.get(RUNTIME_KEY)
-        if not owner:
-            engine=await self.hass.async_add_executor_job(HistoryEngine,self.hass.config.path(".storage","upshaw_media_history.sqlite3"))
-            owner=MediaJournalOwner(self.hass,engine);self.hass.data[RUNTIME_KEY]=owner
-        self.owner=owner;owner.register("crescendo",self.history_resolver);owner.reconcile()
+        lock=self.hass.data.setdefault(RUNTIME_KEY+"_lock",asyncio.Lock())
+        async with lock:
+            owner=self.hass.data.get(RUNTIME_KEY)
+            if not owner:
+                engine=await self.hass.async_add_executor_job(HistoryEngine,self.hass.config.path(".storage","upshaw_media_history.sqlite3"))
+                owner=MediaJournalOwner(self.hass,engine);self.hass.data[RUNTIME_KEY]=owner
+            self.owner=owner;owner.register("crescendo",self.history_resolver);owner.reconcile()
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
         self.unsubs.append(async_track_time_interval(self.hass,self.retention,timedelta(hours=24)))
@@ -118,10 +120,11 @@ class Runtime:
     async def stop(self):
         for unsub in self.unsubs:unsub()
         if self.notify_cancel:self.notify_cancel();self.notify_cancel=None
-        await self.owner.detach("crescendo")
+        async with self.hass.data[RUNTIME_KEY+"_lock"]:
+            await self.owner.detach("crescendo")
     @callback
     def changed(self,event):
-        if event.event_type=="state_changed" and not event.data.get("entity_id","").startswith("media_player.") and not event.data.get("entity_id","").startswith("sensor."):return
+        if event.event_type=="state_changed" and not event.data.get("entity_id","").startswith("media_player."):return
         self.notify()
     @callback
     def notify(self):
@@ -130,9 +133,13 @@ class Runtime:
     def emit(self,_now):
         self.notify_cancel=None
         for listener in list(self.listeners):listener()
-    def inventory(self):
+    def inventory(self,entity_id=None):
         registry=er.async_get(self.hass);devices=dr.async_get(self.hass);areas=ar.async_get(self.hass)
-        entries={e.entity_id:e for e in registry.entities.values() if e.entity_id.startswith("media_player.") and not e.disabled_by}
+        if entity_id is not None:
+            entry=registry.async_get(entity_id)
+            entries={entity_id:entry} if entry and entity_id.startswith("media_player.") and not entry.disabled_by else {}
+        else:
+            entries={e.entity_id:e for e in registry.entities.values() if e.entity_id.startswith("media_player.") and not e.disabled_by}
         records={}
         # Unregistered transient entities are visible to identify, but cannot be enrolled
         # or controlled because recycled ids cannot establish persistent identity.
@@ -158,14 +165,14 @@ class Runtime:
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
                "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":bool(a.get("shuffle")),
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
-               "members":[entries[x].id for x in group_members if x in entries],
+               "members":[member.id for x in group_members if isinstance(x,str) and (member:=registry.async_get(x)) is not None and not member.disabled_by],
                "echo":echo_capable(e.platform,dev.model if dev else "",dev.model_id if dev else "",int(number(a.get("supported_features"),0))) and self.hass.services.has_service("media_player","play_media"),
                "queue":e.platform=="music_assistant" and self.hass.services.has_service("music_assistant","get_queue"),
                **m,"artwork":safe_art(a.get("entity_picture"))}
         return records
     def history_resolver(self,eid):
         if not self.settings["history_enabled"]:return {} if eid is None else None
-        records=self.inventory()
+        records=self.inventory(eid)
         visible={p["id"]:{**p,"artwork":history_art(p["artwork"])} for p in records.values() if p["visible"]}
         # Only configured metadata sources of a logical system are monitored.
         for system in self.settings["systems"]:

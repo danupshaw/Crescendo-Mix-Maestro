@@ -5,6 +5,8 @@ Sessions use the union of observed playing intervals, not player-seconds.
 """
 from __future__ import annotations
 import csv
+from contextlib import contextmanager
+from copy import deepcopy
 import hashlib
 import io
 import json
@@ -54,6 +56,15 @@ class HistoryEngine:
         try:self.path.chmod(0o600)
         except OSError:pass
         self.active={}
+    @contextmanager
+    def _transaction(self):
+        with self.lock:
+            before=deepcopy(self.active)
+            try:
+                with self.db:yield
+            except BaseException:
+                self.active=before
+                raise
     def _advance(self,sid,now):
         self.db.execute("""UPDATE sessions SET listened=listened+
           CASE WHEN playing_count>0 THEN MAX(0,?-last_tick) ELSE 0 END,
@@ -80,7 +91,7 @@ class HistoryEngine:
     def observe(self,p,now=None):
         now=time.time() if now is None else float(now)
         pid=p["id"]
-        with self.lock,self.db:
+        with self._transaction():
             old=self.active.get(pid)
             if old and now<old[1].get("observed",0):return old[0]
             if p["state"] not in ("playing","paused","buffering"):
@@ -123,7 +134,7 @@ class HistoryEngine:
         with self.lock,self.db:
             for sid in {s for s,_ in self.active.values()}:self._advance(sid,time.time() if now is None else now)
     def disconnect(self,pid,now=None):
-        with self.lock,self.db:self._detach(pid,time.time() if now is None else now)
+        with self._transaction():self._detach(pid,time.time() if now is None else now)
     def query(self,search="",start=None,end=None,player=None,media_type=None,limit=100,offset=0):
         clauses=[];args=[]
         if search:
@@ -167,7 +178,7 @@ class HistoryEngine:
             if any(s==sid for s,_ in self.active.values()):raise ValueError("End playback before deleting this active session.")
             return self.db.execute("DELETE FROM sessions WHERE id=?",(sid,)).rowcount
     def clear(self):
-        with self.lock,self.db:
+        with self._transaction():
             self.db.execute("DELETE FROM sessions")
             self.active.clear()
     def import_legacy(self,rows):
@@ -193,7 +204,7 @@ class HistoryEngine:
             with sqlite3.connect(dest) as copy:self.db.backup(copy)
             Path(dest).chmod(0o600)
     def close(self,now=None):
-        with self.lock,self.db:
+        with self._transaction():
             for pid in list(self.active):self._detach(pid,time.time() if now is None else now)
         self.db.close()
 
