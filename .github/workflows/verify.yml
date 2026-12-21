@@ -79,5 +79,5 @@ jobs:
             echo 'Release already exists; do not overwrite.'
             exit 0
           fi
-          gh release create v0.3.0 dist/crescendo-0.3.0.zip rendered/settings-mobile.png rendered/chromium-enroll.png rendered/mobile.png rendered/chromium-expanded-player.png rendered/chromium-art-expanded.png rendered/mobile-mixer.png rendered/mobile-history.png rendered/desktop-light.png rendered/webkit-mobile-mixer.png --target "$GITHUB_SHA" --title "Crescendo 0.3.0" --notes-file docs/RELEASE-NOTES.md
+          gh release create v0.3.0 dist/crescendo-0.3.0.zip rendered/settings-mobile.png rendered/chromium-enroll.png rendered/mobile.png rendered/chromium-expanded-player.png rendered/chromium-art-expanded.png rendered/mobile-mixer.png rendered/mobile-history.png rendered/desktop-light.png rendered/webkit-mobile-mixer.png rendered/chromium-mobile-expanded.png rendered/chromium-appearance-preview.png --target "$GITHUB_SHA" --title "Crescendo 0.3.0" --notes-file docs/RELEASE-NOTES.md
           gh release view v0.3.0 --json tagName,isDraft,isPrerelease,url

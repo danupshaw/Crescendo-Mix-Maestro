@@ -8,7 +8,7 @@ const now=Date.now()/1000;
 const base={state:"playing",name:"Player",area:"Studio",category:"Music",platform:"fixture",icon:"speaker",visible:true,main:true,mixer:true,pinned:false,order:1,maximum:100,appearance:{background:"classic",accent:"fixed",border:"fixed",glow:"fixed"},caps:["play","pause","seek","volume","mute","previous","next","shuffle","repeat","source","group","replay"],volume:.42,muted:false,position:42,position_at:now,state_since:now-50,repeat:"off",shuffle:false,sources:["Input A","Input B"],members:[],echo:false,queue:false,title:"Evening Reverie",artist:"The Sample Ensemble",album:"An Original Fixture",media_type:"music",media_id:"fixture:track:a",source:"Input A",duration:240};
 const art=i=>"/tests/fixtures/art-"+i+".png";
 const players=[
- {...base,id:"studio-fixture",name:"Studio Speaker",artwork:art(0),volume:.42,area:"Studio",echo:true,queue:true,favorites:true},
+ {...base,id:"studio-fixture",name:"Studio Speaker",artwork:art(0),volume:.42,area:"Studio",echo:true,queue:true,favorites:true,caps:[...base.caps,"on","off","stop"]},
  {...base,id:"lounge-fixture",name:"Lounge Speaker",artwork:art(1),volume:.28,area:"Lounge",title:"Copper Horizon",artist:"Fixture Quartet",media_id:"fixture:track:b",appearance:{...base.appearance,background:"gradient",accent:"artwork",border:"artwork",glow:"artwork"}},
  {...base,id:"kitchen-fixture",name:"Kitchen Speaker",artwork:art(2),volume:.36,area:"Kitchen",title:"Blue Haze",artist:"Example Trio",media_id:"fixture:track:c",appearance:{...base.appearance,background:"blur",accent:"artwork"}},
  {...base,id:"terrace-fixture",name:"Terrace Speakers",artwork:art(2),volume:.22,area:"Terrace",title:"Blue Haze",artist:"Example Trio",media_id:"fixture:track:c",position:42,appearance:{...base.appearance,background:"blur",accent:"artwork"}},
@@ -22,6 +22,7 @@ const settings={players:Object.fromEntries(players.map(p=>[p.id,{visible:true,ma
 const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 let revision=0,subscribers=[],commands=[];window.fixture={players,settings,commands,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
 const app=document.querySelector("crescendo-app");
+if(params.get("native"))history.replaceState(null,"","/crescendo-media/players");
 app.setConfig({view:params.get("view")||"players"});
 app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscribers.push(fn);return()=>subscribers=subscribers.filter(x=>x!==fn)}},async callWS(msg){
  const p=msg.payload||{};

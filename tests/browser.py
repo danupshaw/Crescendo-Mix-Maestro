@@ -61,6 +61,14 @@ try:
    if not vertical:assert page.evaluate("fixture.commands.length")==count+1,"master final dispatch count"
    assert page.evaluate("fixture.commands.length")>count,("drag",vertical)
   page.close()
+  page=go((390,844),"popup-mobile","theme=dark")
+  page.locator('crescendo-app .player[data-card-id="studio-fixture"] button[data-action=open]').click()
+  row=page.locator("crescendo-app dialog .transport")
+  assert row.locator("button").count()==7
+  assert row.evaluate("(x)=>[...x.children].every(b=>b.getBoundingClientRect().right<=x.getBoundingClientRect().right+1)")
+  assert page.locator("crescendo-app dialog").evaluate("(x)=>x.getBoundingClientRect().top>=0 && x.getBoundingClientRect().bottom<=innerHeight")
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-mobile-expanded.png")))
+  page.close()
   page=go((800,1000),"popup-base","theme=dark")
   assert page.locator("crescendo-app .player .progress").count()==0,"compact progress visible"
   assert page.locator('crescendo-app .player[data-card-id="idle-fixture"]').count()==0
@@ -141,6 +149,13 @@ try:
   page.locator('crescendo-app button[data-action="arrange-open"]').click()
   page.locator('crescendo-app dialog button[data-action="arrange-down"]').first.click()
   page.locator('crescendo-app dialog button[data-action="arrange-done"]').click()
+  page.locator('crescendo-app summary').filter(has_text="Player presentation").click()
+  preview=page.locator("crescendo-app .appearance-sample").first
+  page.locator('crescendo-app select[data-setting=card_appearance]').select_option("gradient")
+  assert preview.locator(".player.gradient").count()==1
+  preview.locator(".media-art.ready").wait_for()
+  assert preview.locator(".player").evaluate("x=>!!x.style.getPropertyValue('--card-palette')")
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-appearance-preview.png")))
   page.locator('crescendo-app summary').filter(has_text="Speaker group presets").click()
   page.locator('crescendo-app summary').filter(has_text="Evening listening").click()
   member=page.locator("crescendo-app .preset-member").filter(has=page.locator("input[type=number]")).first
@@ -160,12 +175,20 @@ try:
   page.screenshot(path=str(ROOT/"docs/screenshots/preset-favorite.png"))
   page.close()
   # Representative native route changes and reconstruction (simulated HA shell).
-  page=go((390,844),"navigation-continuity","")
+  page=go((390,844),"navigation-continuity","native=1")
   page.evaluate("history.replaceState(null,'','/crescendo-media/players');window.dispatchEvent(new Event('location-changed'))")
   for view in ("mixer","history","settings","credits","players","mixer"):
    page.locator(f'crescendo-app button[data-action=nav][data-id="{view}"]').click()
    assert page.evaluate("location.pathname")=="/crescendo-media/"+view
    assert page.locator(f'crescendo-app .shell.view-{view}').count()==1
+  page.locator("crescendo-app .channel-name").first.click()
+  page.locator('crescendo-app dialog button[data-action="art-full"]').click()
+  page.evaluate("""()=>{const old=document.querySelector('crescendo-app'),h=old.hass;old.remove();const fresh=document.createElement('crescendo-app');document.body.append(fresh);fresh.hass=h;}""")
+  page.locator("crescendo-app dialog .art-mode").wait_for()
+  assert page.locator("crescendo-app .shell.view-mixer").count()==1
+  page.locator('crescendo-app dialog button[data-action=close]').click()
+  assert page.locator("crescendo-app dialog .expanded").count()==1
+  page.locator('crescendo-app dialog button[data-action=close]').click()
   page.evaluate("history.pushState(null,'','/crescendo-media/history');window.dispatchEvent(new Event('location-changed'))")
   assert page.locator("crescendo-app .shell.view-history").count()==1
   page.go_back()

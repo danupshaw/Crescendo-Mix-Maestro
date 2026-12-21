@@ -94,6 +94,8 @@ Actual rendered application using synthetic media fixtures (not private househol
 <details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/settings-mobile.png" width="390" alt="Selected player settings"></details>
 <details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-enroll.png" width="500" alt="Player selection"></details>
 <details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
+<details><summary>Mobile expanded controls</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-mobile-expanded.png" width="390" alt="Mobile expanded player"></details>
+<details><summary>Live appearance preview</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-appearance-preview.png" width="500" alt="Appearance preview"></details>
 <details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
 <details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
 <details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>

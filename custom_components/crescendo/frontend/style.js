@@ -169,8 +169,8 @@ button.selected:not(.icon),.nav .sel,.tabs .sel{color:var(--cr-text);background:
 .expanded .artist.signature{font-size:16px;font-weight:400;line-height:1.8}
 dialog{position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));max-width:calc(100% - 16px);max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));margin:auto}
 .dialog-head{position:sticky;top:-16px;padding:8px 0;background:var(--cr-bg);z-index:4}
-.mixer{grid-template-rows:30px auto 26px 174px 30px minmax(0,auto)}
-.channel{grid-row:span 6;gap:3px;padding-bottom:5px}.channel-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:2px}.channel-top>svg{width:19px;height:19px;color:var(--cr-secondary)}
+.mixer{grid-template-rows:30px auto minmax(26px,auto) 174px 30px}
+.channel{grid-row:span 5;gap:3px;padding-bottom:5px}.channel-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:2px}.channel-top>svg{width:19px;height:19px;color:var(--cr-secondary)}
 .channel-name{min-height:43px}.channel-actions{width:100%;justify-content:space-between}.volume-state:empty{display:none}
 .record-menu{min-width:max-content;white-space:nowrap}.record-menu button{white-space:nowrap;overflow-wrap:normal}
 .player.gradient{background:linear-gradient(135deg,color-mix(in srgb,var(--card-palette,var(--cr-accent)) 43%,var(--cr-surface)),color-mix(in srgb,var(--card-palette2,var(--cr-accent)) 55%,var(--cr-surface)))}
@@ -180,4 +180,5 @@ dialog{position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-a
 @container(max-width:340px){.player,.player.compact{grid-template-columns:60px minmax(0,1fr);gap:5px;padding:8px}.player .volume{gap:2px}.player .volume .icon{width:23px;flex-basis:23px}.player .volume input{min-width:24px}.player .volume .pct{min-width:29px}}
 details[data-section^="system-"] summary button{float:right;font-size:12px;padding:2px 12px;min-height:26px}
 details[data-section^="system-"] summary{min-height:49px}
+ .channel-volume{align-self:start;text-align:center;min-width:0;max-width:100%;line-height:1.1}.channel-volume .volume-state{font-family:system-ui,sans-serif;font-size:10px;overflow-wrap:anywhere;display:block}
 `;
