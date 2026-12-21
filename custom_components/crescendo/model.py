@@ -122,6 +122,14 @@ def caps(attrs, state):
     f=int(number(attrs.get("supported_features"),0))
     if state in ("unavailable","unknown"): return []
     result=[k for k,flag in FEATURE.items() if f & flag]
-    if attrs.get("volume_level") is None or attrs.get("volume_fixed") is True or attrs.get("fixed_volume") is True:
+    if attrs.get("volume_fixed") is True or attrs.get("fixed_volume") is True:
         result=[k for k in result if k not in ("volume","step")]
     return result
+
+
+def volume_status(attrs,state,fixed=False):
+    if state in ("unavailable","unknown"):return "unavailable"
+    if fixed or attrs.get("volume_fixed") is True or attrs.get("fixed_volume") is True:return "fixed"
+    c=caps(attrs,state)
+    if "volume" in c:return "known" if number(attrs.get("volume_level")) is not None else "unknown"
+    return "step" if "step" in c else "unsupported"

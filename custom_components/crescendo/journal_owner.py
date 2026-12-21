@@ -8,6 +8,7 @@ import asyncio,logging,time
 from datetime import timedelta
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
+from . import art_cache
 from .history import HistoryEngine,SharedOwner,RUNTIME_KEY,API_VERSION
 _LOGGER=logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ class MediaJournalOwner(SharedOwner):
     def __init__(self,hass,engine):
         super().__init__(engine)
         self.hass=hass;self.shared=False;self.sources={};self.retention_days={};self.lock=asyncio.Lock();self.queue=asyncio.Queue()
-        self.worker=hass.async_create_background_task(self.run(), "crescendo history writer")
+        self.art_tasks=set();self.art_seen=set();self.worker=hass.async_create_background_task(self.run(), "crescendo history writer")
         self.timer=async_track_time_interval(hass,self.checkpoint,timedelta(seconds=30))
         self.unsub=hass.bus.async_listen("state_changed",self.state_changed)
         self.registry=hass.bus.async_listen("entity_registry_updated",self.registry_changed)
@@ -67,17 +68,42 @@ class MediaJournalOwner(SharedOwner):
             try:
                 if kind=="stop":return
                 async with self.lock:
-                    if kind=="observe": await self.hass.async_add_executor_job(self.engine.observe,value,when)
+                    if kind=="observe":
+                        sid=await self.hass.async_add_executor_job(self.engine.observe,value,when)
+                        self.capture(sid,value)
                     elif kind=="tick":await self.hass.async_add_executor_job(self.engine.checkpoint,when)
                     elif kind=="reconcile":
                         def reconcile():
                             for pid in list(self.engine.active):
                                 if pid not in value:self.engine.disconnect(pid,when)
-                            for p in value.values():self.engine.observe(p,when)
-                        await self.hass.async_add_executor_job(reconcile)
+                            return [(self.engine.observe(p,when),p) for p in value.values()]
+                        for sid,p in await self.hass.async_add_executor_job(reconcile):self.capture(sid,p)
             except Exception:
                 _LOGGER.exception("Playback journal operation failed")
             finally:self.queue.task_done()
+    def capture(self,sid,p):
+        if not sid or not p.get("artwork") or sid in self.art_seen or len(self.art_tasks)>=2:return
+        self.art_seen.add(sid)
+        if len(self.art_seen)>4096:self.art_seen.pop()
+        async def fetch():
+            try:
+                from homeassistant.components.media_player.const import DATA_COMPONENT
+                component=self.hass.data.get(DATA_COMPONENT)
+                entity=component.get_entity(p["entity"]) if component else None
+                if not entity:return
+                def matches():
+                    from .model import metadata,history_art
+                    state=self.hass.states.get(p["entity"])
+                    if not state:return False
+                    m=metadata(state.attributes)
+                    return all(m[k]==p[k] for k in ("media_id","title","artist")) and history_art(state.attributes.get("entity_picture"))==p["artwork"]
+                if not matches():return
+                data,_=await asyncio.wait_for(entity.async_get_media_image(),8)
+                if not matches() or not data:return
+                await self.hass.async_add_executor_job(art_cache.put,self.engine,sid,tuple(p[k] for k in ("media_id","title","artist")),data)
+            except Exception:pass
+        task=self.hass.async_create_background_task(fetch(),"crescendo artwork thumbnail")
+        self.art_tasks.add(task);task.add_done_callback(self.art_tasks.discard)
     async def detach(self,name):
         self.sources.pop(name,None);self.retention_days.pop(name,None)
         if not self.release(name):
@@ -85,6 +111,7 @@ class MediaJournalOwner(SharedOwner):
         self.unsub();self.registry();self.timer()
         self.queue.put_nowait(("stop",None,time.time()))
         await self.worker
+        if self.art_tasks:await asyncio.gather(*self.art_tasks,return_exceptions=True)
         async with self.lock:await self.hass.async_add_executor_job(self.engine.close)
         if self.hass.data.get(RUNTIME_KEY) is self:self.hass.data.pop(RUNTIME_KEY,None)
 

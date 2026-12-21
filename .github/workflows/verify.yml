@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install pillow
       - run: python -m unittest discover -s tests -v
       - run: python -m compileall -q custom_components
       - run: python scripts/check_release.py --package
@@ -22,9 +23,10 @@ jobs:
         with:
           node-version: '22'
       - run: for f in custom_components/crescendo/frontend/*.js; do node --input-type=module --check < "$f"; done
-      - run: python -m pip install playwright
-      - run: python -m playwright install --with-deps chromium
+      - run: python -m pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium webkit
       - run: python tests/browser.py
+      - run: BROWSER_ENGINE=webkit python tests/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,11 +46,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/check_release.py --package
+      - name: Retrieve previous published package
+        run: curl -fLsS https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.1.0/crescendo-0.1.0.zip -o dist/crescendo-0.1.0.zip
       - name: Test package inside official Home Assistant Core image
         run: |
           docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/ha_smoke.py
-  publish-initial:
-    # One-time owner-authorized initial release, not an automatic future-release policy.
+      - name: Populated upgrade from published 0.1.0
+        run: docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/upgrade_smoke.py
+  publish-020:
+    # One-time owner-authorized 0.2.0 release, not an automatic future-release policy.
     needs: [verify, core-smoke]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -60,14 +66,18 @@ jobs:
         with:
           python-version: '3.13'
       - run: python scripts/check_release.py --package
-      - name: Publish tested 0.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-ui-verification
+          path: rendered
+      - name: Publish tested 0.2.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(python -c 'import json; print(json.load(open("custom_components/crescendo/manifest.json"))["version"])')" = "0.1.0"
-          if gh release view v0.1.0 > /dev/null 2>&1; then
+          test "$(python -c 'import json; print(json.load(open("custom_components/crescendo/manifest.json"))["version"])')" = "0.2.0"
+          if gh release view v0.2.0 > /dev/null 2>&1; then
             echo 'Release already exists; do not overwrite.'
             exit 0
           fi
-          gh release create v0.1.0 dist/crescendo-0.1.0.zip --target "$GITHUB_SHA" --title "Crescendo 0.1.0" --notes-file docs/RELEASE-NOTES.md
-          gh release view v0.1.0 --json tagName,isDraft,isPrerelease,url
+          gh release create v0.2.0 dist/crescendo-0.2.0.zip rendered/settings-mobile.png rendered/chromium-enroll.png rendered/mobile.png rendered/chromium-expanded-player.png rendered/chromium-art-expanded.png rendered/mobile-mixer.png rendered/mobile-history.png rendered/desktop-light.png rendered/webkit-mobile-mixer.png --target "$GITHUB_SHA" --title "Crescendo 0.2.0" --notes-file docs/RELEASE-NOTES.md
+          gh release view v0.2.0 --json tagName,isDraft,isPrerelease,url

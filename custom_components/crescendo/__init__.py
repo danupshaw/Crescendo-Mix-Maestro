@@ -80,7 +80,12 @@ async def request(hass,connection,msg):
     try:
         if op=="snapshot":
             result={**r.snapshot(),"version":hass.data[DOMAIN]["version"]}
-        elif op=="claim_dashboard_setup":result=await r.claim_dashboard_setup()
+        elif op=="pin":result=await r.pin(p["id"],p["pinned"])
+        elif op=="refresh_volume":result=await r.refresh_volume(p["ids"],context,p.get("manual") is True)
+        elif op=="history_players":result=await hass.async_add_executor_job(r.owner.engine.players)
+        elif op=="history_art":
+            from .art_cache import get
+            result=await hass.async_add_executor_job(get,r.owner.engine,int(p["id"]))
         elif op=="save":result=await r.save(p["settings"],p["revision"])
         elif op=="command":result=await r.command(p["id"],p["action"],p.get("value"),context)
         elif op=="group_volume":result=await r.group_volume(p["ids"],p["volume"],p["mode"],context)
@@ -132,22 +137,18 @@ async def request(hass,connection,msg):
         elif op=="lyrics":
             player=r.inventory().get(p["id"])
             if not player or not player["visible"]:raise ValueError("Player unavailable")
-            from homeassistant.helpers import entity_registry as er
-            registry=er.async_get(hass)
-            ref=r.settings["players"].get(player["id"],{}).get("lyrics_sensor")
-            target=next((e for e in registry.entities.values() if e.id==ref and e.platform=="genius_lyrics" and e.entity_id.startswith("sensor.")),None)
-            if target is None:raise ValueError("Select the matching Genius Lyrics sensor in player settings")
-            if not hass.services.has_service("genius_lyrics","search_lyrics"):raise ValueError("Genius Lyrics is not installed")
-            if not player["artist"] or not player["title"]:raise ValueError("Track and artist are unavailable")
-            state=hass.states.get(target.entity_id)
-            attrs=state.attributes if state else {}
-            if attrs.get("media_artist")==player["artist"] and attrs.get("media_title")==player["title"] and attrs.get("media_lyrics"):
-                result={"lyrics":attrs["media_lyrics"],"status":"available"}
+            target,association=await r.resolve_lyrics(player)
+            if not target:result={"status":association}
+            elif not player["artist"] or not player["title"]:result={"status":"no_media","association":association}
             else:
-                await hass.services.async_call("genius_lyrics","search_lyrics",{"entity_id":target.entity_id,"media_artist":player["artist"],"media_title":player["title"]},blocking=True,context=context)
-                state=hass.states.get(target.entity_id);attrs=state.attributes if state else {}
-                # Never return possibly stale lyrics for another title.
-                result={"lyrics":attrs.get("media_lyrics",""),"status":"available"} if attrs.get("media_artist")==player["artist"] and attrs.get("media_title")==player["title"] and attrs.get("media_lyrics") else {"status":"unavailable"}
+                def matching():
+                    state=hass.states.get(target.entity_id);attrs=state.attributes if state else {}
+                    return attrs.get("media_lyrics") if attrs.get("media_artist")==player["artist"] and attrs.get("media_title")==player["title"] else None
+                lyrics=matching()
+                if not lyrics:
+                    await hass.services.async_call("genius_lyrics","search_lyrics",{"entity_id":target.entity_id,"media_artist":player["artist"],"media_title":player["title"]},blocking=True,context=context)
+                    lyrics=matching()
+                result={"status":"available" if lyrics else "unavailable","lyrics":lyrics or "","association":association}
         elif op=="lyrics_sensors":
             from homeassistant.helpers import entity_registry as er
             result=[{"id":e.id,"name":e.name or e.original_name or e.entity_id} for e in er.async_get(hass).entities.values() if e.platform=="genius_lyrics" and e.entity_id.startswith("sensor.") and not e.disabled_by]
