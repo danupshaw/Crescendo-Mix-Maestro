@@ -150,7 +150,7 @@ try:
   page.locator('crescendo-app dialog button[data-action="arrange-down"]').first.click()
   page.locator('crescendo-app dialog button[data-action="arrange-done"]').click()
   page.locator('crescendo-app summary').filter(has_text="Player presentation").click()
-  preview=page.locator("crescendo-app .appearance-sample").first
+  preview=page.locator('crescendo-app details[data-section="Player presentation"] .appearance-sample')
   page.locator('crescendo-app select[data-setting=card_appearance]').select_option("gradient")
   assert preview.locator(".player.gradient").count()==1
   preview.locator(".media-art.ready").wait_for()
