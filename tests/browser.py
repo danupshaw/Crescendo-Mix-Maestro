@@ -56,6 +56,12 @@ try:
   page.locator('crescendo-app button[data-action="nav"][data-id="settings"]').click()
   page.locator('crescendo-app summary').filter(has_text="Speaker group presets").click()
   page.locator('crescendo-app summary').filter(has_text="Evening listening").click()
+  member=page.locator("crescendo-app .preset-member").filter(has=page.locator("input[type=number]")).first
+  for width in (800,390):
+   page.set_viewport_size({"width":width,"height":1000})
+   assert member.locator("label").evaluate("(x)=>x.getBoundingClientRect().width >= 100"),"preset member label clipped"
+   assert member.evaluate("(x)=>x.scrollWidth<=x.clientWidth+2"),"preset controls overflow"
+  page.set_viewport_size({"width":800,"height":1000})
   page.locator('crescendo-app button[data-action="favorite-open"]').click()
   page.locator('crescendo-app dialog button[data-action="favorite-select"]').click()
   assert page.locator('crescendo-app').get_by_text("Fixture favorite").count()==1
