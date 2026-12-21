@@ -17,7 +17,7 @@ const players=[
  {...base,id:"offline-fixture",name:"Portable Speaker",volume_status:"unavailable",artwork:"",state:"unavailable",title:"",artist:"",album:"",caps:[],volume:null,area:"Patio"},
  {...base,id:"fixed-fixture",name:"Fixed Output",volume_status:"fixed",state:"idle",title:"",artist:"",album:"",caps:["play","pause"],volume:null,area:"Rack",artwork:""}
 ];
-players[0].appearance.background=params.get("mode")||"classic";
+players[0].appearance.background=params.get("mode")||"classic";players.forEach((p,i)=>p.order=i);players[6].volume_status="unknown";players[6].state="idle";players[6].caps=["volume","mute"];
 const settings={players:Object.fromEntries(players.map(p=>[p.id,{visible:true,main:true,mixer:true,order:players.indexOf(p)}])),card_appearance:"classic",theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
 const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 let revision=0,subscribers=[],commands=[];window.fixture={players,settings,commands,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};

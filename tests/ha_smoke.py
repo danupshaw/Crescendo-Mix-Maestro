@@ -37,7 +37,25 @@ async def main():
             assert runtime.inventory()[entity.id]["main"] and runtime.inventory()[entity.id]["mixer"]
             hass.states.async_set(entity.entity_id,"playing",{**attrs,"volume_level":None})
             assert runtime.inventory()[entity.id]["volume_status"]=="unknown" and "volume" in runtime.inventory()[entity.id]["caps"]
+            refresh_calls=[]
+            async def update_entity(call):refresh_calls.append(call.data)
+            hass.services.async_register("homeassistant","update_entity",update_entity)
+            assert await runtime.refresh_volume([entity.id],Context())==[entity.id]
+            assert not await runtime.refresh_volume([entity.id],Context())
+            await asyncio.gather(*runtime.refresh_tasks)
+            assert len(refresh_calls)==1
             hass.states.async_set(entity.entity_id,"playing",attrs)
+            assert not await runtime.refresh_volume([entity.id],Context())
+            from custom_components.crescendo.lyrics_adapter import association
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            sensor=registry.async_get_or_create("sensor","genius_lyrics","fixture_lyrics",suggested_object_id="fixture_lyrics")
+            obj=SimpleNamespace(entity_id=sensor.entity_id,_media_player_id=entity.entity_id)
+            with patch("homeassistant.helpers.entity_platform.async_get_platforms",return_value=[SimpleNamespace(entities={sensor.entity_id:obj})]):
+                match,kind=association(hass,runtime.inventory()[entity.id]);assert match.id==sensor.id and kind=="automatic"
+                obj._media_player_id="media_player.unrelated"
+                assert association(hass,runtime.inventory()[entity.id])==(None,"unmatched")
+                assert association(hass,runtime.inventory()[entity.id],sensor.id)[1]=="manual"
             calls=[]
             async def volume(call):calls.append(call.data)
             hass.services.async_register("media_player","volume_set",volume)

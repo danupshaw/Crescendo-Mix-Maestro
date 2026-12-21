@@ -125,9 +125,20 @@ class Runtime:
         if eid is None:return visible
         return next((p for p in visible.values() if p["entity"]==eid),None)
     def snapshot(self):
-        return {"settings":deepcopy(self.settings),"revision":self.revision,"players":list(self.inventory().values()),
+        players=list(self.inventory().values())
+        registry=er.async_get(self.hass)
+        sensors=[{"id":e.id,"name":e.name or e.original_name or e.entity_id} for e in registry.entities.values() if e.platform=="genius_lyrics" and e.entity_id.startswith("sensor.") and not e.disabled_by]
+        genius=self.hass.services.has_service("genius_lyrics","search_lyrics")
+        if genius:
+            from .lyrics_adapter import association
+            for p in players:
+                if not p["visible"]:continue
+                target,kind=association(self.hass,p,self.settings["players"].get(p["id"],{}).get("lyrics_sensor"))
+                if kind=="automatic" and target and self.genius_bindings.get(target.id,p["id"])!=p["id"]:kind="ambiguous"
+                p["lyrics_association"]=kind
+        return {"settings":deepcopy(self.settings),"revision":self.revision,"players":players,
                 "backups":[{"id":b["id"],"time":b["time"],"kind":b.get("kind","settings")} for b in self.backups],
-                "genius":self.hass.services.has_service("genius_lyrics","search_lyrics")}
+                "genius":genius,"lyrics_sensors":sensors}
     @staticmethod
     def validate_settings(value):
         if not isinstance(value,dict):raise ValueError("Settings must be an object")

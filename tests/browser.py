@@ -15,20 +15,38 @@ try:
    page.on("pageerror",lambda error:errors.append(str(error)))
    page.goto("http://127.0.0.1:8765/tests/demo.html?"+query)
    page.locator("crescendo-app .shell .version").wait_for()
-   page.wait_for_timeout(600)
+   page.evaluate("document.fonts.ready")
+   page.wait_for_function("Array.from(document.fonts).some(f=>f.family==='Playwrite AU SA' && f.status==='loaded')")
+   page.wait_for_timeout(400)
    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(name,"document overflow")
    assert page.locator("crescendo-app .shell").evaluate("(x)=>x.scrollWidth<=x.clientWidth+1"),(name,"shell overflow")
    over=page.locator("crescendo-app .player").evaluate_all("(els)=>els.filter(x=>x.scrollWidth>x.clientWidth+2).length")
    assert not over,(name,"player overflow",over)
    assert page.locator("crescendo-app input[type=date]").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().width<=x.parentElement.getBoundingClientRect().width+1)")
+   if viewport[0]<=420:
+    assert page.locator("crescendo-app .nav button").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+1)"),"mobile navigation clipped"
    if name=="mobile-mixer":
     assert page.locator("crescendo-app .channel").evaluate_all("(els)=>els.slice(0,5).every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+2)"),"five channel target"
    bad=page.locator("crescendo-app button:not(.open)").evaluate_all("""els=>els.filter(x=>{const s=getComputedStyle(x);const r=x.getBoundingClientRect();return r.width>0&&r.height>0&&(Number.parseFloat(s.borderTopLeftRadius)<Math.min(r.width,r.height)/2-1&&s.borderTopLeftRadius!=='50%')}).map(x=>x.textContent)""")
    assert not bad,(name,"button geometry",bad)
    page.screenshot(path=str(ROOT/"docs/screenshots"/((engine+"-" if engine!="chromium" else "")+name+".png")),full_page=full)
    return page
-  for size,name,q in [((1440,900),"desktop-light",""),((1340,800),"tablet-landscape","theme=dark"),((800,1340),"tablet-portrait","theme=light"),((390,844),"mobile","theme=dark"),((844,390),"mobile-landscape","theme=light"),((320,650),"narrow","theme=dark"),((1440,900),"artwork-responsive","theme=dark&mode=artwork"),((390,844),"mobile-mixer","view=mixer&theme=dark"),((1280,800),"mixer","view=mixer"),((1024,768),"history","view=history"),((390,844),"settings-mobile","view=settings"),((1000,700),"credits","view=credits")]:
-   page=go(size,name,q);page.close()
+  for size,name,q in [((1440,900),"desktop-light",""),((1340,800),"tablet-landscape","theme=dark"),((800,1340),"tablet-portrait","theme=light"),((390,844),"mobile","theme=dark"),((844,390),"mobile-landscape","theme=light"),((320,650),"narrow","theme=dark"),((1440,900),"artwork-responsive","theme=dark&mode=artwork"),((390,844),"mobile-mixer","view=mixer&theme=dark"),((1280,800),"mixer","view=mixer"),((1024,768),"history","view=history"),((390,844),"mobile-history","view=history&theme=dark"),((390,844),"settings-mobile","view=settings"),((1000,700),"credits","view=credits")]:
+   page=go(size,name,q)
+   if name=="mobile-history":
+    page.locator("crescendo-app summary").filter(has_text="Search & filters").click()
+    assert page.locator("crescendo-app input[type=date]").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().width<=x.parentElement.getBoundingClientRect().width+1 && x.getBoundingClientRect().width>60)")
+    page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-history-filters.png")))
+   page.close()
+  page=go((390,844),"mixer-interaction","view=mixer&theme=dark")
+  page.locator("crescendo-app .channel-name").first.click()
+  assert page.locator("crescendo-app dialog .expanded").count()==1
+  page.keyboard.press("Escape")
+  assert page.locator("crescendo-app .channel").count()==8
+  slider=page.locator('crescendo-app input[data-input="master"]')
+  slider.focus();slider.press("ArrowRight");page.wait_for_timeout(300)
+  assert page.evaluate("fixture.commands.some(x=>x.mode==='relative')")
+  page.close()
   page=go((800,1000),"popup-base","theme=dark")
   assert page.locator("crescendo-app .player .progress").count()==0,"compact progress visible"
   page.locator("crescendo-app .player button[data-action=open]").first.click()

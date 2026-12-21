@@ -140,4 +140,15 @@ dialog{max-height:calc(100dvh - max(28px,env(safe-area-inset-top) + env(safe-are
 .record-menu{position:absolute;right:0;top:38px;background:var(--cr-surface);border:1px solid var(--cr-line);border-radius:12px;box-shadow:0 3px 10px #0003;z-index:3;padding:8px;display:grid;gap:6px}
 @container(max-width:550px){.mixer{grid-auto-columns:max(66px,calc((100% - 24px)/5));gap:6px}.channel-name{font-size:11px;min-height:60px}.channel-actions{gap:3px}.channel-actions .icon{width:25px;height:25px;min-height:25px;flex-basis:25px}.history-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.history-record{gap:8px}.history-record .art{width:54px;flex-basis:54px}.nav button{padding-inline:12px}.expanded{grid-template-columns:1fr}.expanded .popup-art{width:min(60vw,240px)}.player .volume{gap:3px}.player .volume .icon{width:25px;height:25px;min-height:25px;flex-basis:25px}}
 @container(max-width:340px){.history-fields{grid-template-columns:1fr}.history-fields .wide{grid-column:auto}.player{grid-template-columns:70px minmax(0,1fr)}.player .volume .icon{width:24px;height:24px;min-height:24px;flex-basis:24px}.nav button{padding-inline:10px}}
+
+/* Explicit native select colors/appearance prevent white-on-white iOS controls. */
+.shell{color-scheme:light;--signature:"Playwrite AU SA",system-ui,sans-serif}
+.shell.dark{color-scheme:dark}
+select{appearance:none;-webkit-appearance:none;background-color:var(--cr-surface);color:var(--cr-text);padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--cr-text) 50%),linear-gradient(135deg,var(--cr-text) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.heading h1{font-family:var(--signature);line-height:1.7}
+.nav button,.tabs button{font-size:12px}
+.mixer{grid-template-rows:20px auto 24px 174px 30px 28px minmax(26px,auto)}
+.channel{display:grid;grid-row:span 7;grid-template-rows:subgrid;justify-items:center;align-items:center;gap:6px}
+.channel-name{min-height:64px;align-self:stretch}
+@container(max-width:550px){.nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;padding:4px 0 8px}.nav button{font-size:10px;padding:4px 2px;flex-direction:column;gap:1px;line-height:18px;min-height:42px;white-space:nowrap}.nav svg{width:16px;height:16px}.channel-name{font-size:10px;line-height:1.8!important;min-height:66px}.heading h1{font-size:24px}.history-tools details{min-width:0}.history-fields{gap:8px}}
 `;
