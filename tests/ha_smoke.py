@@ -61,6 +61,15 @@ async def main():
             hass.services.async_register("media_player","volume_set",volume)
             await runtime.command(entity.id,"volume",0.95,Context())
             assert calls[0]["entity_id"]==entity.entity_id and calls[0]["volume_level"]==0.6,calls
+            # Baseline is the start of the gesture, not the later device report.
+            other_player=registry.async_get_or_create("media_player","fixture","other_volume",suggested_object_id="other_volume")
+            hass.states.async_set(other_player.entity_id,"playing",{**attrs,"volume_level":0.8})
+            draft=runtime.snapshot()["settings"];draft["players"][other_player.id]={"visible":True}
+            await runtime.save(draft,runtime.revision)
+            runtime.last_action.clear();calls.clear()
+            results=await runtime.group_volume([entity.id,other_player.id],0.5,"relative",Context(),{entity.id:0.2,other_player.id:0.4})
+            assert len(calls)==2 and all(r["submitted"] for r in results),results
+            assert abs(calls[0]["volume_level"]-0.4)<0.001 and abs(calls[1]["volume_level"]-0.6)<0.001,calls
             old_id=entity.entity_id
             registry.async_update_entity(old_id,new_entity_id="media_player.fixture_renamed")
             hass.states.async_remove(old_id)

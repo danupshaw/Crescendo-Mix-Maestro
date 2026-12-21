@@ -178,4 +178,6 @@ dialog{position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-a
 .unit-field{display:flex;align-items:center;gap:6px}.unit-field input{max-width:110px}.appearance-sample{max-width:440px;margin-bottom:14px}
 @container(max-width:420px){.player,.player.compact{grid-template-columns:72px minmax(0,1fr);gap:6px;padding:9px}.player .volume .icon{width:25px;flex-basis:25px}.channel-name{min-height:45px}.nav{padding:7px 4px 10px}.expanded .controls.transport{gap:3px}}
 @container(max-width:340px){.player,.player.compact{grid-template-columns:60px minmax(0,1fr);gap:5px;padding:8px}.player .volume{gap:2px}.player .volume .icon{width:23px;flex-basis:23px}.player .volume input{min-width:24px}.player .volume .pct{min-width:29px}}
+details[data-section^="system-"] summary button{float:right;font-size:12px;padding:2px 12px;min-height:26px}
+details[data-section^="system-"] summary{min-height:49px}
 `;
