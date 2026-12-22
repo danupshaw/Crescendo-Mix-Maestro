@@ -119,7 +119,7 @@ try:
   page.wait_for_timeout(400)
   assert page.locator('crescendo-app .player[data-card-id="kitchen-fixture"]').count()==1
   assert page.locator('crescendo-app .player[data-card-id^="group:"]').count()==0
-  page.evaluate("fixture.players.find(x=>x.id==='terrace-fixture').main=true; fixture.changeVolume('terrace-fixture',.22)")
+  page.evaluate("fixture.players.find(x=>x.id==='terrace-fixture').main=true; fixture.settings.groups=[]; fixture.changeVolume('terrace-fixture',.22)")
   page.wait_for_timeout(400)
   group=page.locator('crescendo-app .player[data-card-id^="group:"] button.icon[data-action=open]')
   assert group.count()==1
@@ -313,7 +313,7 @@ try:
   assert page.locator("crescendo-app .grid .player").count()==1
   page.locator('crescendo-app select[data-filter=category]').select_option("All")
   page.locator('crescendo-app select[data-filter=speaker-group]').select_option("crescendo-group:crescendo-fixture")
-  assert page.locator("crescendo-app .grid .player").count()==1
+  assert page.locator("crescendo-app .grid .player").count()==2
   assert page.evaluate("fixture.commands.length")==0
   page.locator('crescendo-app button[data-action=nav][data-id=settings]').click()
   page.locator(f'crescendo-app .category-library button[data-action=category-menu][data-id="{cid}"]').click()

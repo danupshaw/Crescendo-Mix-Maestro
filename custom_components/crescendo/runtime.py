@@ -350,7 +350,9 @@ class Runtime:
             task=self.hass.async_create_background_task(one(p),"crescendo volume refresh")
             self.refresh_jobs[pid]=task;self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard);jobs.append(task)
         self.notify()
-        if manual:return results+list(await asyncio.gather(*(asyncio.shield(t) for t in jobs)))
+        if manual:
+            for row in results:self.refresh_results[row["id"]]=row["status"]
+            return results+list(await asyncio.gather(*(asyncio.shield(t) for t in jobs)))
         return started
     async def save(self,value,revision):
         async with self.settings_lock:

@@ -32,11 +32,11 @@ export function progress(p){
 export function inferred(a,b){const x=pos(a),y=pos(b);return a.state==="playing"&&b.state==="playing"&&a.media_id&&a.media_id===b.media_id&&a.source&&a.source===b.source&&a.title&&a.title===b.title&&a.artist===b.artist&&Number.isFinite(a.duration)&&Number.isFinite(b.duration)&&Math.abs(a.duration-b.duration)<=2&&Number.isFinite(a.position_at)&&Number.isFinite(b.position_at)&&x!==null&&y!==null&&Math.abs(x-y)<=2}
 export const native=(a,b)=>a.members?.includes(b.id)||b.members?.includes(a.id)||a.members?.some(x=>b.members?.includes(x));
 export function groupCard(g,members,ready=true){
- const m=members[0],vol=members.filter(p=>capability(p,"volume")&&volumeKnown(p)),last=members.filter(p=>Number.isFinite(p.last_volume)||volumeKnown(p)),allKnown=vol.length===members.filter(p=>capability(p,"volume")).length&&vol.length>0;
+ const m=members[0],adjustable=members.filter(p=>capability(p,"volume")),vol=adjustable.filter(volumeKnown),last=adjustable.filter(p=>Number.isFinite(p.last_volume)||volumeKnown(p)),allKnown=vol.length===adjustable.length&&vol.length>0;
  const caps=ready?["play","pause","stop","next","previous","mute"].filter(k=>members.some(p=>capability(p,k))):[];
  if(ready&&vol.length)caps.push("volume","step");
- return {...m,id:"crescendo-group:"+g.id,name:g.name,group:members,groupType:"Crescendo Group",groupId:g.id,groupReady:ready,mediaId:m.id,volume:allKnown?vol.reduce((n,p)=>n+p.volume,0)/vol.length:null,last_volume:!allKnown&&last.length?last.reduce((n,p)=>n+(p.volume??p.last_volume),0)/last.length:null,
-  volume_status:allKnown?"known":members.some(p=>capability(p,"volume"))?"unknown":"unsupported",refreshing:members.some(p=>p.refreshing),muted:members.filter(p=>capability(p,"mute")).every(p=>p.muted),caps,maximum:100,echo:false,queue:false,sources:[],members:[],position:null,duration:null}
+ return {...m,id:"crescendo-group:"+g.id,name:g.name,group:members,groupType:"Crescendo Group",groupId:g.id,groupReady:ready,mediaId:m.id,volume:allKnown?vol.reduce((n,p)=>n+p.volume,0)/vol.length:null,last_volume:!allKnown&&last.length&&last.length===adjustable.length?last.reduce((n,p)=>n+(p.volume??p.last_volume),0)/last.length:null,
+  volume_status:allKnown?"known":last.length&&last.length===adjustable.length?"last-known":members.some(p=>capability(p,"volume"))?"unknown":"unsupported",refreshing:members.some(p=>p.refreshing),muted:members.filter(p=>capability(p,"mute")).every(p=>p.muted),caps,maximum:100,echo:false,queue:false,sources:[],members:[],position:null,duration:null}
 }
 export function consolidate(players,settings,participation,resolved=[]){
  const source=players.filter(p=>!participation||p[participation]!==false).sort((a,b)=>a.order-b.order),records=new Map(source.map(p=>[p.id,p])),used=new Set(),configured=[];
@@ -44,8 +44,8 @@ export function consolidate(players,settings,participation,resolved=[]){
   const g=(settings.groups||[]).find(g=>g.id===x.id),members=x.members.map(id=>records.get(id));if(!g||members.some(m=>!m)||x.members.some(id=>used.has(id)))continue;
   x.members.forEach(id=>used.add(id));configured.push(groupCard(g,members,x.ready))
  }
- const groups=[];
- for(const p of source.filter(p=>!used.has(p.id))){const match=active(p)&&groups.find(g=>g.every(q=>active(q)&&(native(p,q)||inferred(p,q))));if(match)match.push(p);else groups.push([p])}
+ const groups=[],configuredMembers=new Set(participation==="main"?(settings.groups||[]).filter(g=>g.main!==false).flatMap(g=>g.members):[]);
+ for(const p of source.filter(p=>!used.has(p.id))){const match=active(p)&&groups.find(g=>g.every(q=>active(q)&&(native(p,q)||!configuredMembers.has(p.id)&&!configuredMembers.has(q.id)&&inferred(p,q))));if(match)match.push(p);else groups.push([p])}
  return [...configured,...groups.map(g=>{if(g.length===1)return g[0];const leader=g.find(p=>p.members?.[0]===p.id);const m=leader||g[0];const vol=g.filter(p=>capability(p,"volume")&&volumeKnown(p));const nat=g.every(p=>p===m||native(m,p));return {...m,id:"group:"+g.map(p=>p.id).sort().join("|"),name:nat?m.name+" · group":"Shared playback",category:"Whole Home",group:g,groupType:nat?"Native group":"Detected playback",volume:vol.length?vol.reduce((s,p)=>s+p.volume,0)/vol.length:null,volume_status:vol.length?"known":g.some(p=>capability(p,"volume"))?"unknown":g.every(p=>p.state==="unavailable")?"unavailable":"unsupported",caps:[...m.caps.filter(c=>!["volume","step","mute"].includes(c)&&(nat||!["play","pause","next","previous","stop","seek","source","shuffle","repeat","on","off","group"].includes(c))),...(vol.length?["volume","step"]:[])],mediaId:m.id,maximum:100,echo:false}})].sort((a,b)=>a.order-b.order)
 }
 export function appearanceMode(p,s){return p.artwork?(p.appearance?.background||s.card_appearance||"classic"):"classic"}

@@ -49,6 +49,11 @@ async def main():
             assert len(refresh_calls)==1 and runtime.inventory()[entity.id]["volume"]==.55
             hass.states.async_set(entity.entity_id,"playing",attrs)
             assert not await runtime.refresh_volume([entity.id],Context())
+            # Manual refresh is not suppressed by the preceding automatic cooldown.
+            manual=await runtime.refresh_volume([entity.id],Context(),manual=True)
+            assert manual==[{"id":entity.id,"status":"reported"}],manual
+            assert len(refresh_calls)==2
+            assert (await runtime.refresh_volume([entity.id],Context(),manual=True))[0]["status"]=="rate-limited"
             others=[]
             settings=runtime.snapshot()["settings"]
             for i in range(20):
@@ -89,6 +94,28 @@ async def main():
             results=await runtime.group_volume([entity.id,other_player.id],0.5,"relative",Context(),{entity.id:0.2,other_player.id:0.4})
             assert len(calls)==2 and all(r["submitted"] for r in results),results
             assert abs(calls[0]["volume_level"]-0.4)<0.001 and abs(calls[1]["volume_level"]-0.6)<0.001,calls
+            # Configured group membership never starts playback or sets volume;
+            # a confirmed group can adjust both eligible members but rejects
+            # subsequent commands after content diverges.
+            draft=runtime.snapshot()["settings"]
+            draft["groups"]=[{"id":"group-test","name":"Fixture group","members":[entity.id,other_player.id],"main":True,"mixer":True}]
+            hass.states.async_set(entity.entity_id,"playing",attrs)
+            hass.states.async_set(other_player.entity_id,"playing",attrs)
+            calls.clear()
+            await runtime.save(draft,runtime.revision)
+            assert not calls
+            runtime.snapshot()
+            await asyncio.sleep(1.4)
+            assert runtime.snapshot()["consolidated"][0]["ready"]
+            runtime.last_action.clear()
+            result=await runtime.group_command("group-test","volume",.5,Context())
+            assert len(result)==2 and all(x["submitted"] for x in result)
+            assert len(calls)==2
+            hass.states.async_set(other_player.entity_id,"playing",{**attrs,"media_content_id":"fixture:other","media_title":"Other"})
+            try:await runtime.group_command("group-test","volume",.5,Context())
+            except ValueError:pass
+            else:raise AssertionError("Divergent group accepted a volume command")
+            assert len(calls)==2
             old_id=entity.entity_id
             registry.async_update_entity(old_id,new_entity_id="media_player.fixture_renamed")
             hass.states.async_remove(old_id)
@@ -108,6 +135,9 @@ async def main():
             assert runtime.owner is other
             assert runtime.inventory()[entity.id]["visible"] and runtime.owner.engine.query()
             assert runtime.inventory()[entity.id]["pinned"]
+            hass.states.async_set("media_player.fixture_renamed","idle",{"supported_features":4})
+            assert runtime.inventory()[entity.id]["volume_status"]=="last-known"
+            assert runtime.inventory()[entity.id]["last_volume"]==.4
             await release_owner(hass,"second_fixture",other)
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert "runtime" not in data
