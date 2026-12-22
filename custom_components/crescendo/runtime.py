@@ -109,14 +109,14 @@ class Runtime:
             group_members=a.get("group_members") or []
             if not isinstance(group_members,(list,tuple)):group_members=[]
             records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
-               "platform":e.platform,"area":area.name if area else "Unassigned","state":s,
+               "platform":e.platform,"area":area.name if area else "Unassigned","area_id":area_id if area else "","state":s,
                "categories":pref.get("categories",[cat["id"] for cat in self.settings["categories"] if cat["id"]==category_id("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music")]),
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
                "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
                "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
-               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":bool(a.get("is_volume_muted")),
+               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
-               "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":bool(a.get("shuffle")),
+               "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":a.get("shuffle") if type(a.get("shuffle")) is bool else None,
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
                "members":[member.id for x in group_members if isinstance(x,str) and (member:=registry.async_get(x)) is not None and not member.disabled_by],
                "echo":echo_capable(e.platform,dev.model if dev else "",dev.model_id if dev else "",int(number(a.get("supported_features"),0))) and self.hass.services.has_service("media_player","play_media"),

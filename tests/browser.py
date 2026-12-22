@@ -212,16 +212,41 @@ try:
   assert external.locator("dialog .grid").count()==1
   external.locator("dialog button[data-action=close]").click()
   assert page.locator("crescendo-app").count()==1
+  page.evaluate("""()=>window.dispatchEvent(new CustomEvent("ll-custom",{detail:{crescendo:{popup:"mixer"}}}))""")
+  external=page.locator("crescendo-app").last
+  external.locator(".master").wait_for()
+  assert external.locator("select[data-filter=master-mode]").count()==0
+  external.locator("button[data-action=refresh-mixer]").click()
+  page.wait_for_timeout(350)
+  assert page.evaluate("fixture.refreshes.some(r=>r.manual===true)")
+  external.locator("dialog button[data-action=close]").click()
+  assert page.locator("crescendo-app").count()==1
   page.close()
   page=go((390,844),"v4-settings","view=settings")
   page.locator('crescendo-app summary').filter(has_text="Player presentation").click()
   preview=page.locator('crescendo-app details[data-section="Player presentation"] .appearance-sample .player')
+  for layout in ("balanced","compact","bubble"):
+   page.locator('crescendo-app select[data-setting=layout]').select_option(layout)
+   assert layout in preview.get_attribute("class")
+  for mode in ("classic","artwork","blur","gradient"):
+   page.locator('crescendo-app select[data-setting=card_appearance]').select_option(mode)
+   assert mode in preview.get_attribute("class")
+  for density in ("comfortable","adaptive","dense"):
+   page.locator('crescendo-app select[data-setting=density]').select_option(density)
+   assert "density-"+density in preview.get_attribute("class")
   page.locator('crescendo-app select[data-setting=layout]').select_option("bubble")
   assert "bubble" in preview.get_attribute("class")
   page.locator('crescendo-app select[data-setting=density]').select_option("dense")
   assert "density-dense" in preview.get_attribute("class")
   assert page.locator("crescendo-app .save").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight")
   assert page.locator('crescendo-app button[data-action=save]').is_enabled()
+  page.wait_for_timeout(300)
+  scroll=page.locator("crescendo-app .settings-scroll").evaluate("el=>el.scrollTop")
+  page.evaluate("""()=>{const old=document.querySelector('crescendo-app'),h=old.hass;old.remove();const fresh=document.createElement('crescendo-app');fresh.hass=h;document.body.append(fresh)}""")
+  page.locator("crescendo-app .save.dirty").wait_for()
+  page.wait_for_timeout(400)
+  assert abs(page.locator("crescendo-app .settings-scroll").evaluate("el=>el.scrollTop")-scroll)<25
+  assert page.locator('crescendo-app select[data-setting=layout]').input_value()=="bubble"
   page.locator('crescendo-app button[data-action=nav][data-id=players]').click()
   page.locator('crescendo-app button[data-action=save-continue]').click()
   assert page.locator("crescendo-app .shell.view-players").count()==1
@@ -234,6 +259,11 @@ try:
   page.wait_for_timeout(500)
   assert mute.get_attribute("aria-busy") is None
   assert mute.get_attribute("aria-pressed")=="true"
+  page.evaluate("fixture.rejectCommands=true")
+  mute.click()
+  page.wait_for_timeout(300)
+  assert mute.get_attribute("aria-busy") is None and mute.get_attribute("aria-pressed")=="true"
+  assert page.locator("crescendo-app .toast.error").count()==1
   page.close()
   # Durable history scroll and contextual action across remount and full reload.
   page=go((390,844),"v4-history-restore","view=history&historyLong=1")
@@ -252,6 +282,35 @@ try:
   page.wait_for_timeout(350)
   assert abs(page.locator("crescendo-app .shell").evaluate(getscroll)-y)<25
   page.locator("crescendo-app .record-menu button[data-action=delete-history]").wait_for()
+  page.close()
+  # Category management and non-mutating group filter.
+  page=go((390,844),"v4-categories","view=settings")
+  page.locator('crescendo-app summary').filter(has_text="Manage categories").click()
+  page.once("dialog",lambda d:d.accept("Listening test"))
+  page.locator('crescendo-app .category-library button[data-action=category-add]').click()
+  row=page.locator("crescendo-app .category-library .row").filter(has_text="Listening test")
+  row.wait_for()
+  cid=row.locator("button[data-action=category-rename]").get_attribute("data-id")
+  page.once("dialog",lambda d:d.accept("Listening renamed"))
+  row.locator("button[data-action=category-rename]").click()
+  page.locator("crescendo-app .category-library .row").filter(has_text="Listening renamed").wait_for()
+  page.locator('crescendo-app details[data-section="player-studio-fixture"] summary').click()
+  page.locator(f'crescendo-app details[data-section="player-studio-fixture"] input[data-category-assign="{cid}"]').check()
+  page.locator('crescendo-app button[data-action=save]').click()
+  page.locator("crescendo-app .save:not(.dirty)").wait_for()
+  page.locator('crescendo-app button[data-action=nav][data-id=players]').click()
+  page.locator('crescendo-app select[data-filter=category]').select_option("category:"+cid)
+  assert page.locator("crescendo-app .grid .player").count()==1
+  page.locator('crescendo-app select[data-filter=category]').select_option("All")
+  page.locator('crescendo-app select[data-filter=speaker-group]').select_option("preset:preset-fixture")
+  assert page.locator("crescendo-app .grid .player").count()==1
+  assert page.evaluate("fixture.commands.length")==0
+  page.locator('crescendo-app button[data-action=nav][data-id=settings]').click()
+  page.once("dialog",lambda d:d.accept())
+  page.locator(f'crescendo-app .category-library button[data-action=category-delete][data-id="{cid}"]').click()
+  page.locator('crescendo-app button[data-action=save]').click()
+  page.locator("crescendo-app .save:not(.dirty)").wait_for()
+  assert page.evaluate(f"fixture.settings.players['studio-fixture'].visible && !fixture.settings.players['studio-fixture'].categories.includes('{cid}')")
   page.close()
   assert not errors,errors
   browser.close()

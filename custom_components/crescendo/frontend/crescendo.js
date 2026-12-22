@@ -151,17 +151,18 @@ class CrescendoApp extends HTMLElement{
  }
  groupOptions(){
   const groups=this.presentations.filter(p=>p.group).map(p=>({id:p.id,name:p.name,kind:p.groupType,members:p.group.map(x=>x.id)}));
+  for(const p of this.players){const members=[...new Set([p.id,...(p.members||[])])].filter(id=>this.players.some(q=>q.id===id)).sort();if(members.length<2)continue;const id="group:"+members.join("|");if(!groups.some(g=>g.id===id))groups.push({id,name:p.name,kind:"Native group",members})}
   for(const p of this.data.settings.presets||[])groups.push({id:"preset:"+p.id,name:p.name,kind:"Saved preset",members:Object.keys(p.members)});
   for(const p of this.data.settings.systems||[])groups.push({id:"system:"+p.id,name:p.name,kind:"Logical system",members:[p.media,p.volume,p.power].filter(Boolean)});
   return groups
  }
- playerMatches(p,filter){const parts=p.group||[p];return filter==="All"||parts.some(q=>filter.startsWith("category:")?(q.categories||[]).includes(filter.slice(9)):filter.startsWith("area:")&&q.area===filter.slice(5))}
+ playerMatches(p,filter){const parts=p.group||[p];return filter==="All"||parts.some(q=>filter.startsWith("category:")?(q.categories||[]).includes(filter.slice(9)):filter.startsWith("area:")&&(q.area_id||q.area)===filter.slice(5))}
  selector(list){
-  const cats=this.data.settings.categories||[],areas=[...new Set(this.players.map(p=>p.area))].sort(),groups=this.groupOptions();
+  const cats=this.data.settings.categories||[],areas=[...new Map(this.data.players.map(p=>[p.area_id||p.area,p.area])).entries()].sort((a,b)=>a[1].localeCompare(b[1])),groups=this.groupOptions();
   const option=(id,name)=>'<option value="'+esc(id)+'" '+(this.tab===id?"selected":"")+'>'+esc(name)+' ('+list.filter(p=>this.playerMatches(p,id)).length+')</option>';
-  if(this.tab!=="All"&&!cats.some(c=>"category:"+c.id===this.tab)&&!areas.some(a=>"area:"+a===this.tab))this.tab="All";
+  if(this.tab!=="All"&&!cats.some(c=>"category:"+c.id===this.tab)&&!areas.some(([a])=>"area:"+a===this.tab))this.tab="All";
   if(!groups.some(g=>g.id===this.groupFilter))this.groupFilter="All";
-  return '<div class="player-filters">'+button("visibility",this.visibility,"","refresh","signature sel")+'<select aria-label="Category or area" data-filter="category">'+option("All","All")+'<optgroup label="Categories">'+cats.map(c=>option("category:"+c.id,c.name)).join("")+'</optgroup><optgroup label="Areas">'+areas.map(a=>option("area:"+a,a)).join("")+'</optgroup></select><select aria-label="Speaker group" data-filter="speaker-group"><option value="All">All groups</option>'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(this.groupFilter===g.id?"selected":"")+'>'+esc(g.kind+": "+g.name)+'</option>').join("")+'</select>'+button("mixer-popup","Mixer","","sliders-horizontal","signature")+'</div>'
+  return '<div class="player-filters">'+button("visibility",this.visibility,"","refresh","signature sel")+'<select aria-label="Category or area" data-filter="category">'+option("All","All")+'<optgroup label="Categories">'+cats.map(c=>option("category:"+c.id,c.name)).join("")+'</optgroup><optgroup label="Areas">'+areas.map(([a,name])=>option("area:"+a,name)).join("")+'</optgroup></select><select aria-label="Speaker group" data-filter="speaker-group"><option value="All">All groups</option>'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(this.groupFilter===g.id?"selected":"")+'>'+esc(g.kind+": "+g.name)+'</option>').join("")+'</select>'+button("mixer-popup","Mixer","","sliders-horizontal","signature")+'</div>'
  }
  playerList(onlyActive=false){
   let list=onlyActive||this.visibility==="Active"?this.presentations.filter(p=>this.visible(p)):this.players.filter(p=>p.main!==false);

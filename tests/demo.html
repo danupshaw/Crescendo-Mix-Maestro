@@ -21,7 +21,7 @@ players.forEach(p=>p.categories=[p.category==="Music"?"music-fixture":"tv-fixtur
 const settings={categories:[{id:"music-fixture",name:"Music"},{id:"tv-fixture",name:"TV"}],players:Object.fromEntries(players.map(p=>[p.id,{visible:true,main:true,mixer:true,order:players.indexOf(p),categories:p.categories}])),card_appearance:"classic",theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
 const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 if(params.get("historyLong"))for(let i=5;i<45;i++)history.push({...history[i%5],id:i+1,started:now-i*600-300});
-let revision=0,subscribers=[],commands=[];window.fixture={players,settings,commands,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
+let revision=0,subscribers=[],commands=[],refreshes=[];window.fixture={players,settings,commands,refreshes,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
 const app=document.querySelector("crescendo-app");
 if(params.get("native"))window.history.replaceState(null,"","/crescendo-media/players");
 app.setConfig({view:params.get("view")||"players"});
@@ -35,10 +35,10 @@ app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscri
  if(msg.op==="favorites")return [{uri:"library://playlist/fixture",name:"Fixture favorite"}];
  if(msg.op==="lyrics_sensors")return [{id:"fixture-lyrics",name:"Fixture lyrics sensor"}];
  if(msg.op==="lyrics")return {status:"available",lyrics:"Original test verse\nA quiet room, an open sky\nA melody goes drifting by\n\nA gentle sound, a shining light\nThe music fills the evening bright."};
- if(msg.op==="command"){commands.push(p);const target=players.find(x=>x.id===p.id);if(target&&p.action==="volume")target.volume=p.value;if(target&&p.action==="mute"&&!window.fixture.holdCommands)target.muted=p.value;subscribers.forEach(f=>f());return {submitted:true}}
+ if(msg.op==="command"){commands.push(p);if(window.fixture.rejectCommands)throw Error("Fixture command rejected");const target=players.find(x=>x.id===p.id);if(target&&p.action==="volume")target.volume=p.value;if(target&&p.action==="mute"&&!window.fixture.holdCommands)target.muted=p.value;subscribers.forEach(f=>f());return {submitted:true}}
  if(msg.op==="group_volume"){commands.push(p);return p.ids.map(id=>({id,submitted:true}))}
  if(msg.op==="pin"){settings.players[p.id].pinned=p.pinned;players.find(x=>x.id===p.id).pinned=p.pinned;revision++;return structuredClone({settings,revision,players})}
- if(msg.op==="refresh_volume")return p.manual?p.ids.map(id=>({id,status:"reported"})):p.ids;
+ if(msg.op==="refresh_volume"){refreshes.push(p);return p.manual?p.ids.map(id=>({id,status:"reported"})):p.ids;}
  if(msg.op==="save"){Object.assign(settings,p.settings);for(const x of players){Object.assign(x,settings.players[x.id]||{});x.appearance={background:settings.players[x.id]?.card_appearance||settings.card_appearance,accent:"artwork",border:"artwork",glow:"artwork"}};revision++;return structuredClone({settings,revision,players})}
  return [];
 }};

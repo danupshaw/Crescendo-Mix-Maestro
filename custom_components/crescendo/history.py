@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 from . import art_cache
-from .model import same_track,inferred_pair,native_pair,position,clean,number
+from .model import same_track,inferred_pair,native_pair,position,clean,number,album_source
 API_VERSION=1
 SCHEMA_VERSION=1
 
@@ -174,7 +174,7 @@ class HistoryEngine:
             rows=self.db.execute("SELECT * FROM sessions s"+where+" ORDER BY started DESC,id DESC LIMIT ? OFFSET ?",(*args,min(max(1,int(limit)),500),max(0,int(offset)))).fetchall()
             result=[]
             for row in rows:
-                item=dict(row);item["players"]=[dict(x) for x in self.db.execute("SELECT player,name,area FROM participants WHERE session_id=? ORDER BY player",(row["id"],))]
+                item=dict(row);item["album"],item["source"]=album_source(item["album"],item["source"]);item["players"]=[dict(x) for x in self.db.execute("SELECT player,name,area FROM participants WHERE session_id=? ORDER BY player",(row["id"],))]
                 item.pop("imported_key",None);item["artwork_cached"]=bool(self.db.execute("SELECT 1 FROM session_artwork WHERE session_id=?",(row["id"],)).fetchone())
                 result.append(item)
             return result
