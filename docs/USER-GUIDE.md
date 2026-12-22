@@ -27,3 +27,7 @@ Settings → Dashboard integration provides copyable launcher YAML. Register the
 ## Desktop and focus
 
 Choose 2–6 desktop compact columns in Player presentation; the higher densities use artwork-led cards without sliders. The thumbtack toggles shared focus and the expand icon only opens controls. Two focused players are allowed; focusing a third replaces the oldest. Keep visible when inactive is a separate player preference. Desktop mixer channels wrap at 130 px and master width is capped at 682 px; mobile remains horizontally scrollable.
+
+## 0.5.0
+
+See [Crescendo Groups, mixer refresh and Navigation Bar Card Integration](V0.5-GUIDE.md). Group presets and Logical Entertainment Systems are inactive; group membership is preserved. Use the stacked layers to reach individual controls. In the mixer, group/category/area selection limits the master to the displayed eligible channels. For an unknown individual volume use its refresh icon, or the mixer-wide refresh. A report from Home Assistant is not necessarily a fresh hardware reading.

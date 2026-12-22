@@ -125,6 +125,8 @@ try:
   assert group.count()==1
   group.click();page.screenshot(path=str(ROOT/"docs/screenshots/multiroom-group.png"))
   page.keyboard.press("Escape")
+  page.evaluate("fixture.settings.groups=[{id:'crescendo-fixture',name:'Evening listening',members:['kitchen-fixture','terrace-fixture'],main:true,mixer:true}];fixture.notify()")
+  page.wait_for_timeout(250)
   page.locator("crescendo-app .player button.icon[data-action=open]").first.click()
   page.locator('crescendo-app dialog button[data-action="focus"]').click()
   assert page.locator("crescendo-app .player.focused").count()==1
