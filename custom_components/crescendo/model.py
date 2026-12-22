@@ -40,11 +40,17 @@ def history_art(value):
     return safe_art(value).split("?")[0].split("#")[0]
 
 def metadata(attrs):
+    source=clean(attrs.get("source") or attrs.get("app_name"))
+    album=clean(attrs.get("media_album_name"))
+    providers={"apple music","spotify","amazon music","amazon music unlimited","pandora","tunein","iheartradio","youtube music","tidal","deezer","audible"}
+    if album.casefold() in providers or (album and album.casefold()==source.casefold()):
+        if not source:source=album
+        album=""
     return dict(title=clean(attrs.get("media_title") or attrs.get("media_series_title") or attrs.get("media_channel")),
-                artist=clean(attrs.get("media_artist")), album=clean(attrs.get("media_album_name")),
+                artist=clean(attrs.get("media_artist")), album=album,
                 media_type=clean(attrs.get("media_content_type")) or "unknown",
                 media_id=clean(attrs.get("media_content_id"),2048),
-                source=clean(attrs.get("source") or attrs.get("app_name")),
+                source=source,
                 artwork=history_art(attrs.get("entity_picture")), duration=number(attrs.get("media_duration")))
 
 def track_key(m):
