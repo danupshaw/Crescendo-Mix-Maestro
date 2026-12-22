@@ -70,7 +70,7 @@ Follow the [HACS custom repository guide](https://www.hacs.dev/docs/faq/custom_r
 
 ## Configuration and operation
 
-Open the sidebar and select Settings. Use Select players to enroll several players at once, then set independent main-page and whole-house mixer participation. Arrange players by dragging or using the up/down buttons. Choose a global or per-player coordinated Card appearance, with a preview. Compact thumbtacks pin players; the expanded popup thumbtack independently focuses them. Artwork and lyrics expand within the player popup and return to its controls.
+Open the sidebar and select Settings. Use Select players to enroll several players at once, then set independent main-page and whole-house mixer participation. Arrange players by dragging or using the up/down buttons. Choose a global or per-player coordinated Card appearance, with a preview. Compact and expanded thumbtacks toggle focus; the compact expand icon opens controls without changing focus. Use Keep visible when inactive in player settings for independent pinning. Artwork and lyrics expand within the player popup and return to its controls.
 
 Create logical systems by assigning metadata/transport, volume and power roles. Create and explicitly apply group presets; incompatible integrations may not group. Matching playback is only a display association. Mixer volume is cache-first: missing supported values are refreshed selectively using Home Assistant, with two concurrent requests, a five-minute per-player cooldown and timeouts. Unknown values are not zero and do not contribute to the master. Use the manual refresh icon if needed. Fixed volume and unsupported are distinct.
 
