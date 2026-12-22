@@ -3,3 +3,6 @@ export const icons={"audio-lines":"<path d=\"M2 10v3\" />\n  <path d=\"M6 6v11\"
 Object.assign(icons,{"stop":'<rect x="5" y="5" width="14" height="14" rx="1"/>',"send":'<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>',"minimize":'<path d="M4 14h6v6m10-10h-6V4M10 14l-7 7m11-11 7-7"/>',"refresh":'<path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/>',"more":'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'});
 
 icons["repeat-one"]=icons.repeat+'<path d="M12 10h1v4m-2 0h4"/>';
+icons.layers='<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>';
+icons["active-mode"]='<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2" fill="currentColor"/>';
+icons["all-mode"]='<rect x="3" y="4" width="18" height="6" rx="2" fill="currentColor"/><rect x="3" y="14" width="18" height="6" rx="2"/>';

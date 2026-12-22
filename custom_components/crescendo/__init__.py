@@ -108,8 +108,12 @@ async def request(hass,connection,msg):
         elif op=="mute_all":
             inv=r.inventory();ids=p["ids"];mute=p["mute"]
             if not isinstance(ids,list) or len(ids)>200 or type(mute)is not bool or any(x not in inv or not inv[x]["visible"] for x in ids):raise ValueError("Invalid mixer selection")
-            result=await r.batch([(x,"mute",mute) for x in ids if "mute" in inv[x]["caps"]],context)
-        elif op=="activate_preset":result=await r.preset(p["id"],context)
+            from .grouping import native_targets
+            result=await r.batch([(q["id"],"mute",mute) for q in native_targets([inv[x] for x in dict.fromkeys(ids) if inv[x]["mixer"] and "mute" in inv[x]["caps"]],"mute")],context)
+        elif op=="group_command":result=await r.group_command(p["id"],p["action"],p.get("value"),context)
+        elif op=="nav_validate":
+            from .nav_host import parse_card
+            result=await hass.async_add_executor_job(parse_card,p.get("yaml",""))
         elif op=="backup":result=await r.backup(p.get("kind","settings"),p.get("payload"))
         elif op=="get_backup":
             result=next((b for b in r.backups if b["id"]==p["id"]),None)

@@ -3,18 +3,17 @@
 # Crescendo
 **Whole home media player orchestration**
 
-Target version: 0.4.1
+Target version: 0.5.0
 
-## Crescendo 0.4.1 — desktop layout, focus and reliability
+## Crescendo 0.5.0 — coordinated groups, mixer and navigation integration
 
-Back up, update through the existing HACS custom repository, restart Home Assistant and reload the frontend. If you use a dashboard launcher, update its existing resource URL to `/crescendo_static/crescendo.js?v=0.4.1`.
+Back up, update through the existing HACS custom repository, restart Home Assistant and reload the frontend. Dashboard launchers use `/crescendo_static/crescendo.js?v=0.5.0`.
 
-- Fixed 130 px desktop mixer channels, natural wrapping and a left-aligned master fader approximately five channels wide; mobile horizontal scrolling is preserved.
-- Settings → Player presentation → Desktop player columns: 2–6; 2/3 horizontal, 4 condensed horizontal, 5/6 artwork-led vertical. Compact layout and density still determine artwork shape, spacing and padding.
-- Up to two focused players; the thumbtack controls focus, the expand icon opens controls only. A third focus replaces the oldest. Use the separate Keep visible when inactive checkbox in player settings.
-- Responsive focused-player sizing independent of compact columns; desktop focus stays on the left.
-- Corrected LAN HTTP creation, semantic unsaved-changes detection, sticky save, and shared wheel scrolling.
-- Fair, bounded volume refresh with delayed state-report reconciliation and explicit last-known/unknown values.
+- Crescendo Groups consolidate confirmed matching playback without synchronizing devices; individual member controls remain accessible. The mixer filters individual channels by group, category or area.
+- Manual refresh bypasses the automatic cooldown, joins in-flight requests, waits for fresh Home Assistant reports, and distinguishes unavailable, unknown, last-known and failed retrieval. No volume-setting command is used for discovery.
+- Up to two focused players, direct artwork expansion, compact filter toolbar, and non-disruptive selection lists.
+- Optional top and bottom Navigation Bar Card Integration, with independent manual clearance and installed Floating Nav Bar reference YAML. Both disabled by default.
+- Persistent scroll, contextual action, nested popup and unsaved Settings state.
 
 Crescendo is a central control surface for existing Home Assistant media players. Bring music, television, receivers and whole-home audio together, see what is playing, control compatible players, and keep a private listening and viewing journal. Crescendo complements Music Assistant rather than competing with it.
 
@@ -37,7 +36,7 @@ Crescendo excludes sleep timers, bass/treble, equalizers, audio processing, musi
 ## Features
 
 - Compact horizontal cards, expanded player controls, manually focused presentation and full-screen artwork or lyrics.
-- Persistent player selection, categories, room filtering, logical entertainment systems and speaker presets.
+- Persistent player selection, categories, room filtering, Crescendo Groups.
 - Light and dark Foxy FM-inspired themes, artwork-mode options and configurable density.
 - Capability-aware transport, volume, mute, progress in expanded/focused views, source and repeat.
 - Multiroom presentation and native grouping; detected shared playback never triggers grouping or synchronization.
@@ -72,7 +71,7 @@ Follow the [HACS custom repository guide](https://www.hacs.dev/docs/faq/custom_r
 
 Open the sidebar and select Settings. Use Select players to enroll several players at once, then set independent main-page and whole-house mixer participation. Arrange players by dragging or using the up/down buttons. Choose a global or per-player coordinated Card appearance, with a preview. Compact and expanded thumbtacks toggle focus; the compact expand icon opens controls without changing focus. Use Keep visible when inactive in player settings for independent pinning. Artwork and lyrics expand within the player popup and return to its controls.
 
-Create logical systems by assigning metadata/transport, volume and power roles. Create and explicitly apply group presets; incompatible integrations may not group. Matching playback is only a display association. Mixer volume is cache-first: missing supported values are refreshed selectively using Home Assistant, with two concurrent requests, a five-minute per-player cooldown and timeouts. Unknown values are not zero and do not contribute to the master. Use the manual refresh icon if needed. Fixed volume and unsupported are distinct.
+Create Crescendo Groups in Settings. Group cards consolidate only confirmed matching playback across all visible members; different content, mixed status or unavailable members dissolve the group. Overlaps use saved group order. Use the layers icon to control individual members. Mixer filters control only displayed eligible channels, independent of playback alignment. Manual refresh does not inherit the five-minute automatic cooldown; repeated manual requests are limited to one per 15 seconds per player. Home Assistant may republish cached volume or omit idle Echo volume entirely. Crescendo cannot guarantee a fresh hardware reading; last-known and unknown values are excluded from master calculations. See [navigation hosting and group behavior](docs/V0.5-GUIDE.md).
 
 History loads recent records automatically; filters apply across stored records, CSV export remains available, deletion is in record menus, and Clear history is in Settings. New history artwork is captured from the current native media-player image API, checked against playback identity, deduplicated and bounded to 64 MiB. Missing, expired or unavailable images use fallback artwork; old transient URLs are not reused as historical covers.
 
@@ -86,7 +85,7 @@ See the [user and troubleshooting guide](docs/USER-GUIDE.md), [architecture](doc
 
 Review release notes, make a Home Assistant backup and preserve existing Crescendo configuration/history. Download updates from the same custom repository and restart HA as prompted. Confirm the displayed manifest version and release version match, and verify playback history and player selections remain intact. Do not submit this repository to the default catalog.
 
-## Screenshots
+## Screenshots (published 0.4.1 baseline)
 
 Actual rendered application using synthetic media fixtures (not private household data or physical-device screenshots).
 
@@ -137,7 +136,7 @@ Software is provided without warranty. Users are responsible for their installat
 After installing or updating Crescendo, register a **JavaScript module** resource in Home Assistant Settings → Dashboards → Resources (advanced mode may be required):
 
 ```
-/crescendo_static/crescendo.js?v=0.4.1
+/crescendo_static/crescendo.js?v=0.5.0
 ```
 
 If a Crescendo resource already exists, update its URL rather than creating a duplicate. Reload the dashboard. Add a manual card using either configuration:
@@ -182,7 +181,7 @@ The Genius lyrics integration remains optional. Upstream Genius Lyrics exposes t
 
 ## Upgrade protection
 
-Schema 5 creates a private v4 settings backup before adding desktop columns (default 3). Existing category identities and assignments remain unchanged. Existing enrollment, order, pins, appearance, systems, presets and journal are retained. Back up Home Assistant before updating; for rollback restore the pre-upgrade settings backup and prior integration version while preserving the journal.
+Schema 6 creates a private v5 settings backup. Existing preset membership migrates into Crescendo Groups; prior volume/mute preset values and logical entertainment systems are retained inactive for recovery. Existing category identities, enrollment, order, pins, appearance and journal are retained; obsolete category references are reconciled. Navigation hosting defaults off. Back up Home Assistant before updating; for rollback restore the pre-upgrade settings backup and prior integration version while preserving the journal.
 
 ### Desktop layout exception
 

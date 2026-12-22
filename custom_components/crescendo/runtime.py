@@ -15,14 +15,16 @@ from homeassistant.helpers.event import async_track_time_interval,async_call_lat
 from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status, reported_volume
 from .journal_owner import acquire_owner,release_owner
 from .preferences import migrate,appearance_tokens,category_id
-from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
+from .queue_adapter import MusicAssistantAdapter
+from .grouping import Consolidation, native_targets
+from .nav_host import defaults as navigation_defaults,validate_navigation
 
 _LOGGER=logging.getLogger(__name__)
 DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive","desktop_columns":3,
           "card_appearance":"classic","step":1,
           "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
           "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
-          "systems":[],"presets":[],"categories":[],"fallback":"note"}
+          "systems":[],"presets":[],"groups":[],"categories":[],"navigation":navigation_defaults(),"fallback":"note"}
 PREFS={"name","icon","visible","main","mixer","pinned","order","categories","maximum","card_appearance","fixed","lyrics_sensor"}
 ENUMS={"theme":{"auto","light","dark"},"layout":{"balanced","bubble","compact"},
        "density":{"adaptive","comfortable","dense"},"card_appearance":{"classic","gradient","artwork","blur"},
@@ -39,8 +41,10 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=migrate(deepcopy({k:v for k,v in DEFAULTS.items() if k!="categories"}));self.revision=0;self.settings_lock=asyncio.Lock()
-        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.volume_cache={};self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.manual_refresh_last={};self.refresh_jobs={};self.refresh_results={};self.volume_cache={};self.volume_store=Store(hass,1,"crescendo.volumes",private=True);self.grouping=Consolidation();self.group_timer=None;self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
+        cached=await self.volume_store.async_load() or {}
+        self.volume_cache={k:v for k,v in cached.items() if isinstance(k,str) and reported_volume({"volume_level":v}) is not None}
         saved=await self.store.async_load()
         if saved:
             if saved.get("schema",1)<2:
@@ -52,7 +56,10 @@ class Runtime:
             if saved.get("schema",1)<4:
                 backup=Store(self.hass,1,"crescendo.settings.v3-backup",private=True)
                 if await backup.async_load() is None:await backup.async_save(saved)
-            self.settings=self.validate_settings(saved.get("settings",{}))
+            if saved.get("schema",1)<6:
+                backup=Store(self.hass,1,"crescendo.settings.v5-backup",private=True)
+                if await backup.async_load() is None:await backup.async_save(saved)
+            self.settings=self.validate_settings(saved.get("settings",{}),reconcile=True)
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
             if saved.get("schema",1)<5:
                 backup=Store(self.hass,1,"crescendo.settings.v4-backup",private=True)
@@ -61,7 +68,7 @@ class Runtime:
                 inventory=self.inventory()
                 for pid,pref in self.settings["players"].items():
                     if "categories" not in pref and pid in inventory:pref["categories"]=inventory[pid]["categories"]
-            if saved.get("schema",1)<5:await self.persist()
+            if saved.get("schema",1)<6:await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
@@ -69,8 +76,10 @@ class Runtime:
         await self.retention(None)
         await self.discover_lyrics()
     async def stop(self):
+        if self.group_timer:self.group_timer();self.group_timer=None
         for task in list(self.refresh_tasks):task.cancel()
         if self.refresh_tasks:await asyncio.gather(*self.refresh_tasks,return_exceptions=True)
+        await self.volume_store.async_save(self.volume_cache)
         for unsub in self.unsubs:unsub()
         if self.notify_cancel:self.notify_cancel();self.notify_cancel=None
         if hasattr(self,"owner"):await release_owner(self.hass,"crescendo",self.owner)
@@ -81,6 +90,12 @@ class Runtime:
             if not eid.startswith("media_player."):
                 entry=er.async_get(self.hass).async_get(eid) if eid.startswith("sensor.") else None
                 if not entry or entry.platform!="genius_lyrics":return
+        self.notify()
+        if self.group_timer:self.group_timer()
+        self.group_timer=async_call_later(self.hass,1.5,self.group_settled)
+    @callback
+    def group_settled(self,_now):
+        self.group_timer=None
         self.notify()
     @callback
     def notify(self):
@@ -114,7 +129,9 @@ class Runtime:
             volume=reported_volume(a)
             status=volume_status(a,s,pref.get("fixed",False))
             if status=="known":
-                self.volume_cache[e.id]=volume
+                if pref.get("visible") and self.volume_cache.get(e.id)!=volume:
+                    self.volume_cache[e.id]=volume
+                    self.volume_store.async_delay_save(lambda:dict(self.volume_cache),2)
                 # A failed/unconfirmed explicit refresh cannot promote a cached
                 # value. A later authoritative HA report clears the marker.
                 if e.id in self.unconfirmed_volume:
@@ -129,7 +146,7 @@ class Runtime:
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
                "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
                "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
-               "caps":c,"volume_status":status,"refreshing":e.id in self.refreshing,"volume":volume if status=="known" or status=="fixed" else None,"last_volume":last if status in ("last-known","unavailable") else None,"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
+               "caps":c,"volume_status":status,"refreshing":e.id in self.refreshing,"refresh_result":self.refresh_results.get(e.id),"volume":volume if status=="known" or status=="fixed" else None,"last_volume":last if status in ("last-known","unavailable") else None,"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
                "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":a.get("shuffle") if type(a.get("shuffle")) is bool else None,
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
@@ -143,10 +160,6 @@ class Runtime:
         if not self.settings["history_enabled"]:return {} if eid is None else None
         records=self.inventory(eid)
         visible={p["id"]:{**p,"artwork":history_art(p["artwork"])} for p in records.values() if p["visible"]}
-        # Only configured metadata sources of a logical system are monitored.
-        for system in self.settings["systems"]:
-            for key in ("volume","power"):
-                if system.get(key)!=system.get("media"):visible.pop(system.get(key),None)
         if eid is None:return visible
         return next((p for p in visible.values() if p["entity"]==eid),None)
     def snapshot(self):
@@ -161,11 +174,14 @@ class Runtime:
                 target,kind=association(self.hass,p,self.settings["players"].get(p["id"],{}).get("lyrics_sensor"))
                 if kind=="automatic" and target and self.genius_bindings.get(target.id,p["id"])!=p["id"]:kind="ambiguous"
                 p["lyrics_association"]=kind
-        return {"settings":deepcopy(self.settings),"revision":self.revision,"players":players,
+        resolved=self.grouping.resolve(self.settings["groups"],{p["id"]:p for p in players},time.time())
+        if self.grouping.candidates and self.group_timer is None and any(time.time()-c[2]<1.25 for c in self.grouping.candidates.values()):
+            self.group_timer=async_call_later(self.hass,1.5,self.group_settled)
+        return {"settings":deepcopy(self.settings),"revision":self.revision,"players":players,"consolidated":resolved,
                 "backups":[{"id":b["id"],"time":b["time"],"kind":b.get("kind","settings")} for b in self.backups],
                 "genius":genius,"lyrics_sensors":sensors}
     @staticmethod
-    def validate_settings(value):
+    def validate_settings(value,reconcile=False):
         if not isinstance(value,dict):raise ValueError("Settings must be an object")
         value=migrate(value)
         if len(json.dumps(value))>300000:raise ValueError("Settings too large")
@@ -209,47 +225,34 @@ class Runtime:
                     if n is None or not 0<=n<=(100 if k=="maximum" else 100000):raise ValueError("Invalid player number")
                     p[k]=int(n)
                 elif k=="categories":
-                    if not isinstance(v,list) or any(not isinstance(x,str) or x not in cat_ids for x in v):raise ValueError("Invalid category assignment")
-                    p[k]=list(dict.fromkeys(v))
+                    if not isinstance(v,list) or any(not isinstance(x,str) for x in v):raise ValueError("Invalid category assignment for "+(clean(fields.get("name")) or pid))
+                    missing=[x for x in v if x not in cat_ids]
+                    if missing and not reconcile:raise ValueError("Unknown category "+missing[0]+" assigned to "+(clean(fields.get("name")) or pid)+". Remove the obsolete assignment or restore the category.")
+                    p[k]=list(dict.fromkeys(x for x in v if x in cat_ids))
                 elif k in ENUMS:
                     if v not in ENUMS[k]:raise ValueError("Invalid appearance")
                     p[k]=v
                 else:p[k]=clean(v,128)
             result["players"][pid]=p
+        # Inactive legacy systems/presets are carried verbatim; never validated
+        # as active configuration or used for commands.
         for kind in ("systems","presets"):
             rows=value.get(kind,[])
-            if not isinstance(rows,list) or len(rows)>100:raise ValueError("Invalid "+kind)
-            ids=set();used=set()
-            for row in rows:
-                if not isinstance(row,dict):raise ValueError("Invalid "+kind)
-                id=clean(row.get("id"),80);name=clean(row.get("name"),100)
-                if not id or not name or id in ids:raise ValueError("Name and unique identity required")
-                ids.add(id)
-                if kind=="systems":
-                    r={k:clean(row.get(k),128) for k in ("media","volume","power")}
-                    members={x for x in r.values() if x}
-                    if not r["media"] or members&used:raise ValueError("Logical systems cannot overlap")
-                    used.update(members)
-                else:
-                    mem=row.get("members",{})
-                    if not isinstance(mem,dict) or not mem or len(mem)>100:raise ValueError("Select preset players")
-                    r={"members":{},"native":bool(row.get("native"))}
-                    favorite=row.get("favorite")
-                    if favorite:
-                        if not isinstance(favorite,dict) or favorite.get("kind") not in FAVORITE_TYPES or favorite.get("player") not in mem or not clean(favorite.get("uri"),2048):
-                            raise ValueError("Invalid preset favorite")
-                        r["favorite"]={k:clean(favorite.get(k),2048 if k=="uri" else 500) for k in ("player","kind","uri","name")}
-                    for pid,opts in mem.items():
-                        if not isinstance(pid,str) or not isinstance(opts,dict):raise ValueError("Invalid preset member")
-                        vol=number(opts.get("volume"))
-                        if vol is None or not 0<=vol<=100:raise ValueError("Invalid preset volume")
-                        mute=opts.get("mute")
-                        if mute is not None and type(mute) is not bool:raise ValueError("Invalid mute")
-                        r["members"][pid]={"volume":vol,"mute":mute}
-                result[kind].append({"id":id,"name":name,**r})
+            if isinstance(rows,list):result[kind]=deepcopy(rows)
+        rows=value.get("groups",[])
+        if not isinstance(rows,list) or len(rows)>100:raise ValueError("Invalid Crescendo Groups")
+        ids=set()
+        for row in rows:
+            if not isinstance(row,dict):raise ValueError("Invalid Crescendo Group")
+            gid=clean(row.get("id"),80);name=clean(row.get("name"),100);members=row.get("members",[])
+            if not gid or not name or gid in ids:raise ValueError("Group name and unique identity required")
+            if not isinstance(members,list) or len(members)>100 or any(not isinstance(x,str) or not x or len(x)>128 for x in members):raise ValueError("Invalid members of "+name)
+            if any(type(row.get(k,True)) is not bool for k in ("main","mixer")):raise ValueError("Invalid visibility for "+name)
+            ids.add(gid);result["groups"].append({"id":gid,"name":name,"members":list(dict.fromkeys(members)),"main":row.get("main",True),"mixer":row.get("mixer",True)})
+        result["navigation"]=validate_navigation(value.get("navigation"))
         return result
     async def persist(self):
-        await self.store.async_save({"schema":5,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
+        await self.store.async_save({"schema":6,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
     async def resolve_lyrics(self,player):
         from .lyrics_adapter import status
         manual=self.settings["players"].get(player["id"],{}).get("lyrics_sensor")
@@ -292,51 +295,63 @@ class Runtime:
             except Exception:self.settings=previous;self.revision=revision;raise
         self.notify();return self.snapshot()
     async def refresh_volume(self,ids,context,manual=False):
-        if not isinstance(ids,list) or len(ids)>200:raise ValueError("Invalid refresh selection")
-        inv=self.inventory();now=time.monotonic();targets=[]
-        if not self.hass.services.has_service("homeassistant","update_entity"):return []
-        # Prefer missing volume and least recently refreshed identities, not the
-        # first twelve in display order. Manual batches cover typical whole homes;
-        # larger inventories rotate on subsequent requests.
-        eligible=[]
-        for pid in dict.fromkeys(ids):
-            p=inv.get(pid)
-            if not p or not p["visible"] or not p["mixer"] or p["volume_status"] not in ("known","unknown","last-known"):continue
-            if (not manual and p["volume_status"]=="known") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<(15 if manual else 300):continue
-            eligible.append(p)
-        targets=sorted(eligible,key=lambda p:(self.refresh_last.get(p["id"],-10000),p["volume_status"]=="known"))[:40 if manual else 12]
+        if not isinstance(ids,list) or len(ids)>200 or any(not isinstance(pid,str) for pid in ids):raise ValueError("Invalid refresh selection")
+        inv=self.inventory();now=time.monotonic();jobs=[];results=[];started=[]
+        def outcome(pid,status):return {"id":pid,"status":status}
         async def one(p):
             pid=p["id"];status="unconfirmed";before=None
             try:
                 async with self.refresh_sem:
                     before=self.hass.states.get(p["entity"])
-                    # update_entity invokes AMP's public HA async_update path.
-                    # AMP may schedule the state write after async_update returns.
                     await asyncio.wait_for(self.hass.services.async_call("homeassistant","update_entity",{"entity_id":p["entity"]},blocking=True,context=context),10)
-                    deadline=time.monotonic()+2.5
+                    deadline=time.monotonic()+4
                     while True:
                         after=self.hass.states.get(p["entity"])
                         if after and (before is None or after.last_reported>before.last_reported) and reported_volume(after.attributes) is not None:
                             status="reported";break
                         if time.monotonic()>=deadline:
-                            status="unknown" if not after or reported_volume(after.attributes) is None else "unconfirmed"
-                            break
+                            status="unknown" if not after or reported_volume(after.attributes) is None else "unconfirmed";break
                         await asyncio.sleep(.2)
-            except Exception:status="failed"
+            except Exception as err:
+                status="rate-limited" if "throttl" in str(err).lower() or "rate limit" in str(err).lower() or "429" in str(err) else "failed"
+                _LOGGER.debug("Volume refresh %s: %s",status,type(err).__name__)
             finally:
                 if status=="reported":self.unconfirmed_volume.pop(pid,None)
-                elif manual and before is not None and reported_volume(before.attributes) is not None:
-                    self.unconfirmed_volume[pid]=before.last_reported
-                self.refreshing.discard(pid);self.notify()
-            return {"id":pid,"status":status}
-        tasks=[]
-        for p in targets:
-            pid=p["id"];self.refreshing.add(pid);self.refresh_last[pid]=now
+                elif before is not None and reported_volume(before.attributes) is not None:self.unconfirmed_volume[pid]=before.last_reported
+                self.refresh_results[pid]=status
+                self.refreshing.discard(pid);self.refresh_jobs.pop(pid,None);self.notify()
+            return outcome(pid,status)
+        ordered=sorted(dict.fromkeys(ids),key=lambda pid:self.refresh_last.get(pid,-10000))
+        for pid in ordered:
+            p=inv.get(pid)
+            if not p or not p["visible"]:
+                if manual:results.append(outcome(pid,"unavailable"))
+                continue
+            if p["volume_status"] not in ("known","unknown","last-known"):
+                if manual:results.append(outcome(pid,p["volume_status"]))
+                continue
+            if pid in self.refresh_jobs:
+                if manual:jobs.append(self.refresh_jobs[pid])
+                continue
+            if not self.hass.services.has_service("homeassistant","update_entity"):
+                if manual:results.append(outcome(pid,"unsupported"))
+                continue
+            # Manual work never inherits the automatic five-minute cooldown.
+            last=(self.manual_refresh_last if manual else self.refresh_last).get(pid,-10000)
+            if now-last<(15 if manual else 300) or (not manual and p["volume_status"]=="known"):
+                if manual:results.append(outcome(pid,"rate-limited"))
+                continue
+            if len(started)>=(40 if manual else 12):
+                if manual:results.append(outcome(pid,"deferred"))
+                continue
+            self.refresh_last[pid]=now
+            if manual:self.manual_refresh_last[pid]=now
+            self.refreshing.add(pid);started.append(pid)
             task=self.hass.async_create_background_task(one(p),"crescendo volume refresh")
-            self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard);tasks.append(task)
+            self.refresh_jobs[pid]=task;self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard);jobs.append(task)
         self.notify()
-        if manual:return await asyncio.gather(*tasks)
-        return [p["id"] for p in targets]
+        if manual:return results+list(await asyncio.gather(*(asyncio.shield(t) for t in jobs)))
+        return started
     async def save(self,value,revision):
         async with self.settings_lock:
             if revision!=self.revision:raise ValueError("Settings changed elsewhere; reload before saving")
@@ -391,10 +406,10 @@ class Runtime:
         if not self.hass.services.has_service("media_player",service):raise ValueError("Service unavailable")
         await self.hass.services.async_call("media_player",service,{"entity_id":p["entity"],**({field:value} if field else {})},blocking=True,context=context)
         return {"submitted":True}
-    async def group_volume(self,ids,target,mode,context,baseline=None):
+    async def group_volume(self,ids,target,mode,context,baseline=None,allow_main=False):
         inv=self.inventory()
         if not isinstance(ids,list) or len(ids)>200 or any(x not in inv or not inv[x]["visible"] for x in ids):raise ValueError("Invalid group")
-        members={x:inv[x] for x in ids if "volume" in inv[x]["caps"]}
+        members={p["id"]:p for p in native_targets([inv[x] for x in dict.fromkeys(ids) if "volume" in inv[x]["caps"] and (inv[x]["mixer"] or allow_main)],"volume")}
         volumes={x:p["volume"] for x,p in members.items()}
         if baseline is not None:
             if not isinstance(baseline,dict) or set(baseline)!=set(ids) or any(type(v) not in (int,float) or not 0<=v<=1 for v in baseline.values()):raise ValueError("Invalid gesture baseline")
@@ -408,26 +423,14 @@ class Runtime:
             try:await self.command(pid,action,value,context);result.append({"id":pid,"action":action,"submitted":True})
             except Exception:result.append({"id":pid,"action":action,"submitted":False})
         return result
-    async def preset(self,id,context):
-        p=next((p for p in self.settings["presets"] if p["id"]==id),None)
-        if not p:raise ValueError("Preset not found")
-        commands=[]
-        for pid,v in p["members"].items():
-            commands.append((pid,"volume",v["volume"]/100))
-            if v["mute"] is not None:commands.append((pid,"mute",v["mute"]))
-        if p["native"]:
-            ids=list(p["members"])
-            if len(ids)>1:
-                inv=self.inventory();leader=inv.get(ids[0])
-                if not leader or any(x not in inv or not inv[x]["visible"] or "group" not in inv[x]["caps"] or inv[x]["platform"]!=leader["platform"] for x in ids):raise ValueError("Preset grouping is not supported for these players")
-                commands.insert(0,(ids[0],"join",ids[1:]))
-        results=await self.batch(commands,context)
-        favorite=p.get("favorite")
-        if favorite:
-            target=self.inventory().get(favorite["player"])
-            submitted=False
-            if target and target["visible"] and target["state"] not in ("unknown","unavailable") and all(x["submitted"] for x in results):
-                try:await self.media.play_favorite(target,favorite,context);submitted=True
-                except Exception:_LOGGER.warning("Preset favorite command was not submitted")
-            results.append({"id":favorite["player"],"action":"favorite","submitted":submitted})
-        return results
+    async def group_command(self,gid,action,value,context):
+        inventory=self.inventory()
+        groups=self.grouping.resolve(self.settings["groups"],inventory,time.time())
+        g=next((g for g in groups if g["id"]==gid and g["ready"]),None)
+        if not g:raise ValueError("Group is no longer playing confirmed shared content. Open individual members.")
+        members=[inventory[x] for x in g["members"]]
+        if action=="volume":return await self.group_volume(g["members"],value,self.settings["group_mode"],context,allow_main=True)
+        if action not in ("play","pause","mute","stop","next","previous"):raise ValueError("Group action not supported")
+        eligible=native_targets([p for p in members if action in p["caps"]],action)
+        if not eligible:raise ValueError("No eligible group members")
+        return await self.batch([(p["id"],action,value) for p in eligible],context)

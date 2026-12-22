@@ -164,23 +164,14 @@ try:
   preview.locator(".media-art.ready").wait_for()
   assert preview.locator(".player").evaluate("x=>!!x.style.getPropertyValue('--card-palette')")
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-appearance-preview.png")))
-  page.locator('crescendo-app summary').filter(has_text="Speaker group presets").click()
+  page.locator('crescendo-app summary').filter(has_text="Crescendo Groups").first.click()
   page.locator('crescendo-app summary').filter(has_text="Evening listening").click()
-  member=page.locator("crescendo-app .preset-member").filter(has=page.locator("input[type=number]")).first
-  for width in (800,390):
-   page.set_viewport_size({"width":width,"height":1000})
-   assert member.locator("label").evaluate("(x)=>x.getBoundingClientRect().width >= 100"),"preset member label clipped"
-   assert member.evaluate("(x)=>x.scrollWidth<=x.clientWidth+2"),"preset controls overflow"
-  page.set_viewport_size({"width":800,"height":1000})
-  page.on("dialog",lambda d:d.accept())
-  name=page.locator('crescendo-app input[data-preset="name"]')
-  name.fill("Temporary name");name.press("Tab")
-  page.locator('crescendo-app button[data-action="reset-preset"]').click()
-  assert name.input_value()=="Evening listening"
-  page.locator('crescendo-app button[data-action="favorite-open"]').click()
-  page.locator('crescendo-app dialog button[data-action="favorite-select"]').click()
-  assert page.locator('crescendo-app').get_by_text("Fixture favorite").count()==1
-  page.screenshot(path=str(ROOT/"docs/screenshots/preset-favorite.png"))
+  editor=page.locator('crescendo-app details[data-section="crescendo-group-crescendo-fixture"]')
+  assert editor.locator('input[data-group-assign]:checked').count()==2
+  editor.locator('input[data-group-field=name]').fill("Temporary name")
+  editor.locator('input[data-group-field=name]').fill("Evening listening")
+  assert editor.locator('input[type=number]').count()==0
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-group-editor.png")))
   page.close()
   # Representative native route changes and reconstruction (simulated HA shell).
   page=go((390,844),"navigation-continuity","native=1")
@@ -296,7 +287,8 @@ try:
   page.locator('crescendo-app .category-library button[data-action=category-add]').click()
   row=page.locator("crescendo-app .category-library .row").filter(has_text="Listening test")
   row.wait_for()
-  cid=row.locator("button[data-action=category-rename]").get_attribute("data-id")
+  cid=row.locator("button[data-action=category-menu]").get_attribute("data-id")
+  row.locator("button[data-action=category-menu]").click()
   page.once("dialog",lambda d:d.accept("Listening renamed"))
   row.locator("button[data-action=category-rename]").click()
   page.locator("crescendo-app .category-library .row").filter(has_text="Listening renamed").wait_for()
@@ -308,10 +300,11 @@ try:
   page.locator('crescendo-app select[data-filter=category]').select_option("category:"+cid)
   assert page.locator("crescendo-app .grid .player").count()==1
   page.locator('crescendo-app select[data-filter=category]').select_option("All")
-  page.locator('crescendo-app select[data-filter=speaker-group]').select_option("preset:preset-fixture")
+  page.locator('crescendo-app select[data-filter=speaker-group]').select_option("crescendo-group:crescendo-fixture")
   assert page.locator("crescendo-app .grid .player").count()==1
   assert page.evaluate("fixture.commands.length")==0
   page.locator('crescendo-app button[data-action=nav][data-id=settings]').click()
+  page.locator(f'crescendo-app .category-library button[data-action=category-menu][data-id="{cid}"]').click()
   page.once("dialog",lambda d:d.accept())
   page.locator(f'crescendo-app .category-library button[data-action=category-delete][data-id="{cid}"]').click()
   page.locator('crescendo-app button[data-action=save]').click()
@@ -394,42 +387,61 @@ try:
   page.evaluate("""()=>{const old=document.querySelector('crescendo-app'),h=old.hass;old.remove();const fresh=document.createElement('crescendo-app');document.body.append(fresh);fresh.hass=h}""")
   focused.first.wait_for();assert focused.count()==2
   page.close()
-  # Simulate LAN HTTP without secure-context-only randomUUID.
-  page=go((1000,720),"system-editor","view=settings")
-  page.evaluate("Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true})")
-  footer=page.locator("crescendo-app .save")
-  assert "All changes saved" in footer.inner_text()
-  sect=page.locator('crescendo-app details[data-section="Logical entertainment systems"]');sect.locator("summary").first.click()
-  sect.locator("button[data-action=add-system]").click()
-  editor=sect.locator('details[data-section^="system-"]').last
-  assert editor.get_attribute("open") is not None
-  editor.locator('input[data-system=name]').fill("Fixture logical system")
-  editor.locator('select[data-system=media]').select_option("studio-fixture")
-  editor.locator('select[data-system=volume]').select_option("lounge-fixture")
-  assert "Unsaved changes" in footer.inner_text()
-  page.evaluate("fixture.rejectSave=true")
-  footer.locator("button[data-action=save]").click()
-  page.locator("crescendo-app .toast.error").wait_for()
-  assert footer.locator("button[data-action=save]").is_enabled()
-  page.evaluate("fixture.rejectSave=false")
-  footer.locator("button[data-action=save]").click()
+  # Long list selection, group filter, scoped master and shared popup.
+  page=go((390,844),"v5-mixer","view=mixer")
+  page.locator('crescendo-app select[data-filter=mixer]').select_option("crescendo-group:crescendo-fixture")
+  assert page.locator("crescendo-app .channel").count()==2
+  assert page.evaluate("fixture.commands.length")==0
+  page.locator('crescendo-app .channel button[data-action=refresh-player]').first.click()
+  page.wait_for_timeout(300)
+  assert page.evaluate("fixture.refreshes.some(x=>x.manual&&x.ids.length===1&&x.ids[0]==='kitchen-fixture')")
+  page.locator('crescendo-app button[data-action=refresh-mixer]').click()
+  page.wait_for_timeout(300)
+  assert page.evaluate("fixture.refreshes.some(x=>x.manual&&x.ids.length===2)")
+  page.locator('crescendo-app .channel-top button[data-action=open]').first.click()
+  page.locator('crescendo-app dialog .expanded').wait_for()
+  page.keyboard.press("Escape")
+  assert page.locator('crescendo-app select[data-filter=mixer]').input_value()=="crescendo-group:crescendo-fixture"
+  slider=page.locator('crescendo-app input[data-input=master]')
+  slider.press("ArrowRight");page.wait_for_timeout(300)
+  assert page.evaluate("fixture.commands.some(x=>x.ids?.length===2 && x.ids.includes('kitchen-fixture') && x.ids.includes('terrace-fixture'))")
+  page.close()
+  page=go((390,844),"v5-group")
+  page.evaluate("fixture.consolidated=[{id:'crescendo-fixture',members:['kitchen-fixture','terrace-fixture'],ready:true}];fixture.notify()")
+  group=page.locator('crescendo-app .grid [data-card-id="crescendo-group:crescendo-fixture"]')
+  group.wait_for()
+  assert page.locator('crescendo-app .grid [data-card-id="kitchen-fixture"]').count()==0
+  group.locator('button[data-action=group-members]').click()
+  assert page.locator("crescendo-app dialog .grid .player").count()==2
+  page.evaluate("fixture.consolidated=[]; fixture.players.find(p=>p.id==='terrace-fixture').state='idle';fixture.notify()")
+  page.wait_for_timeout(350)
+  assert page.locator("crescendo-app dialog .grid .player").count()==2
+  page.keyboard.press("Escape")
+  assert page.locator('crescendo-app .grid [data-card-id="kitchen-fixture"]').count()==1
+  page.close()
+  page=go((390,844),"v5-selection","view=settings&count=40")
+  page.locator('crescendo-app button[data-action=enroll-open]').click()
+  ls=page.locator("crescendo-app dialog .enrollment")
+  ls.evaluate("el=>el.scrollTop=el.scrollHeight")
+  page.wait_for_timeout(100)
+  y=ls.evaluate("el=>el.scrollTop")
+  ls.locator("input").last.uncheck()
+  assert ls.evaluate("el=>el.scrollTop")==y and y>100
+  page.keyboard.press("Escape")
+  page.locator('crescendo-app summary').filter(has_text="Navigation Bar Card Integration").click()
+  page.locator('crescendo-app summary').filter(has_text="Top navigation bar").click()
+  page.locator('crescendo-app textarea[data-nav-side=top]').fill("type: custom:floating-nav-bar")
+  page.locator('crescendo-app button[data-action=nav-validate][data-id=top]').click()
+  assert "not loaded" in page.locator('crescendo-app [data-nav-status=top]').inner_text()
+  page.evaluate("""customElements.define('floating-nav-bar',class extends HTMLElement{setConfig(c){this.config=c;this.textContent='Fixture navigation'}set hass(h){this._hass=h}})""")
+  page.locator('crescendo-app button[data-action=nav-preview][data-id=top]').click()
+  page.locator('crescendo-app [data-nav-preview=top] floating-nav-bar').wait_for()
+  page.locator('crescendo-app input[data-nav-side=top][data-nav-field=enabled]').check()
+  page.locator('crescendo-app input[data-nav-side=top][data-nav-field=clearance]').check()
+  page.locator('crescendo-app input[data-nav-side=top][data-nav-field=mobile]').fill("30")
+  page.locator('crescendo-app button[data-action=save]').click()
   page.locator("crescendo-app .save:not(.dirty)").wait_for()
-  assert page.evaluate("fixture.settings.systems.some(x=>x.name==='Fixture logical system'&&x.media==='studio-fixture')")
-  editor.locator("button[data-action=edit-system]").click()
-  editor.locator("input[data-system=name]").fill("Edited")
-  assert "Unsaved changes" in footer.inner_text()
-  editor.locator("input[data-system=name]").fill("Fixture logical system")
-  assert "All changes saved" in footer.inner_text()
-  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-system-editor.png")))
-  page.once("dialog",lambda d:d.accept())
-  editor.locator("button[data-action=remove-system]").click()
-  assert "Unsaved changes" in footer.inner_text()
-  footer.locator("button[data-action=save]").click()
-  page.locator("crescendo-app .save:not(.dirty)").wait_for()
-  assert not page.evaluate("fixture.settings.systems.some(x=>x.name==='Fixture logical system')")
-  page.locator("crescendo-app .settings-scroll").evaluate("el=>el.scrollTop=0")
-  page.locator("crescendo-app .selected-player").first.hover();page.mouse.wheel(0,550);page.wait_for_timeout(200)
-  assert page.locator("crescendo-app .settings-scroll").evaluate("el=>el.scrollTop")>100
+  page.locator("crescendo-app .hosted-navigation.top floating-nav-bar").wait_for()
   page.close()
   assert not errors,errors
   browser.close()

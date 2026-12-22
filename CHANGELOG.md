@@ -1,3 +1,11 @@
+## 0.5.0
+
+- Crescendo Groups, conservative consolidation, coordinated commands and individual member controls.
+- Filter-scoped mixer, permanent individual refresh, independent automatic/manual cooldowns and persisted confirmed volume cache.
+- Optional reusable navigation card host with validated reference YAML, independent clearance and preview.
+- Settings category integrity, draft navigation confirmation, selection stability, responsive toolbar, direct artwork and focused-player controls.
+- Schema 6 migration retains historical data, inactive logical systems and preset configurations.
+
 ## 0.4.1
 
 - Bounded desktop mixer channels and master fader; configurable 2–6 compact columns.
