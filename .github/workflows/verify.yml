@@ -59,3 +59,61 @@ jobs:
           docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/ha_smoke.py
       - name: Populated upgrade from published 0.4.1
         run: docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/upgrade_smoke.py
+
+  publish:
+    # One-shot owner-authorized 0.5.0 publication, never from pull requests.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v0.5.0]')
+    needs: [verify, core-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: crescendo-v0.5.0-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: crescendo-0.5.0-candidate
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-ui-verification
+          path: release-screenshots
+      - name: Confirm tested ZIP matches the release commit
+        run: |
+          python - <<'PY'
+          import json, pathlib, zipfile
+          root = pathlib.Path('custom_components/crescendo')
+          assert json.loads((root/'manifest.json').read_text())['version'] == '0.5.0'
+          expected = {p.as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts}
+          with zipfile.ZipFile('release-assets/crescendo-0.5.0.zip') as archive:
+              assert archive.testzip() is None
+              assert set(archive.namelist()) == set(expected)
+              for name, data in expected.items():
+                  assert archive.read(name) == data, name
+          print('Every packaged file matches the checked-out release commit.')
+          PY
+          test -f release-screenshots/mobile-mixer.png
+          test -f release-screenshots/chromium-group-editor.png
+      - name: Publish the regular release and verify public release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.5.0 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace assets or metadata.' >&2
+            exit 1
+          fi
+          gh release create v0.5.0 release-assets/crescendo-0.5.0.zip release-screenshots/*.png \
+            --target "$GITHUB_SHA" --latest --title "Crescendo 0.5.0" --notes-file docs/RELEASE-NOTES.md
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.5.0" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view v0.5.0 --json tagName,isDraft,isPrerelease,assets,url | tee release-metadata.json
+          python - <<'PY'
+          import json
+          with open('release-metadata.json') as f: release=json.load(f)
+          assert release['tagName']=='v0.5.0' and not release['isDraft'] and not release['isPrerelease']
+          assert any(a['name']=='crescendo-0.5.0.zip' and a['size']>0 for a in release['assets'])
+          print('Regular release and installable asset confirmed.')
+          PY
+          test "$(gh release view --json tagName --jq .tagName)" = "v0.5.0"

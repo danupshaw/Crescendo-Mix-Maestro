@@ -85,21 +85,22 @@ See the [user and troubleshooting guide](docs/USER-GUIDE.md), [architecture](doc
 
 Review release notes, make a Home Assistant backup and preserve existing Crescendo configuration/history. Download updates from the same custom repository and restart HA as prompted. Confirm the displayed manifest version and release version match, and verify playback history and player selections remain intact. Do not submit this repository to the default catalog.
 
-## Screenshots (published 0.4.1 baseline)
+## Screenshots (0.5.0)
 
 Actual rendered application using synthetic media fixtures (not private household data or physical-device screenshots).
 
-<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/desktop-light.png" width="800" alt="Desktop light theme"></details>
-<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile.png" width="390" alt="Mobile compact cards"></details>
-<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/settings-mobile.png" width="390" alt="Selected player settings"></details>
-<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-enroll.png" width="500" alt="Player selection"></details>
-<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
-<details><summary>Mobile expanded controls</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-mobile-expanded.png" width="390" alt="Mobile expanded player"></details>
-<details><summary>Live appearance preview</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-appearance-preview.png" width="500" alt="Appearance preview"></details>
-<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
-<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
-<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
-<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
+<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/desktop-light.png" width="800" alt="Desktop light theme"></details>
+<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/mobile.png" width="390" alt="Mobile compact cards"></details>
+<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/settings-mobile.png" width="390" alt="Selected player settings"></details>
+<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-enroll.png" width="500" alt="Player selection"></details>
+<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
+<details><summary>Mobile expanded controls</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-mobile-expanded.png" width="390" alt="Mobile expanded player"></details>
+<details><summary>Live appearance preview</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-appearance-preview.png" width="500" alt="Appearance preview"></details>
+<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
+<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
+<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
+<details><summary>Crescendo Group editor</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/chromium-group-editor.png" width="390" alt="Crescendo Group editor"></details>
+<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.5.0/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
 
 ## Known limitations
 
