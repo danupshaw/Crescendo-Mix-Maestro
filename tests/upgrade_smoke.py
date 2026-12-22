@@ -26,6 +26,8 @@ async def phase(path,version):
         elif version=="0.4.0":
             hass.states.async_set(player.entity_id,"playing",{"supported_features":4,"volume_level":0.4,"media_title":"Persisted track","media_artist":"Fixture","media_content_id":"fixture:old","media_content_type":"music"})
             settings=runtime.snapshot()["settings"];settings["players"][player.id]={"visible":True,"pinned":True,"order":7,"maximum":60,"name":"Preserved name","card_appearance":"blur","main":True,"mixer":True,"categories":[settings["categories"][0]["id"]]}
+            settings["systems"]=[{"id":"persisted-system","name":"Fixture system","media":player.id,"volume":player.id,"power":""}]
+            settings["presets"]=[{"id":"persisted-preset","name":"Fixture preset","members":{player.id:{"volume":35,"mute":None}},"native":False}]
             await runtime.save(settings,runtime.revision);await runtime.owner.queue.join()
             assert runtime.owner.engine.query()[0]["title"]=="Persisted track"
         else:
@@ -35,6 +37,8 @@ async def phase(path,version):
             assert runtime.settings["categories"] and prefs["categories"]
             assert any(c["id"] in prefs["categories"] for c in runtime.settings["categories"])
             assert runtime.settings["desktop_columns"]==3
+            assert runtime.settings["systems"][0]["id"]=="persisted-system"
+            assert runtime.settings["presets"][0]["members"][player.id]["volume"]==35
             backup=path/".storage/crescendo.settings.v4-backup"
             assert backup.exists() and json.loads(backup.read_text())["data"]["settings"]["players"][player.id]["card_appearance"]=="blur"
             assert await hass.config_entries.async_reload(runtime.entry.entry_id)

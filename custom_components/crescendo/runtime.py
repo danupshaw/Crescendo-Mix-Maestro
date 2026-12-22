@@ -39,7 +39,7 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=migrate(deepcopy({k:v for k,v in DEFAULTS.items() if k!="categories"}));self.revision=0;self.settings_lock=asyncio.Lock()
-        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.volume_cache={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.volume_cache={};self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         saved=await self.store.async_load()
         if saved:
@@ -115,6 +115,12 @@ class Runtime:
             status=volume_status(a,s,pref.get("fixed",False))
             if status=="known":
                 self.volume_cache[e.id]=volume
+                # A failed/unconfirmed explicit refresh cannot promote a cached
+                # value. A later authoritative HA report clears the marker.
+                if e.id in self.unconfirmed_volume:
+                    if state and state.last_reported>self.unconfirmed_volume[e.id]:
+                        self.unconfirmed_volume.pop(e.id,None)
+                    else:status="last-known"
             last=self.volume_cache.get(e.id)
             if status=="unknown" and last is not None:status="last-known"
             records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
@@ -300,7 +306,7 @@ class Runtime:
             eligible.append(p)
         targets=sorted(eligible,key=lambda p:(self.refresh_last.get(p["id"],-10000),p["volume_status"]=="known"))[:40 if manual else 12]
         async def one(p):
-            pid=p["id"];status="unconfirmed"
+            pid=p["id"];status="unconfirmed";before=None
             try:
                 async with self.refresh_sem:
                     before=self.hass.states.get(p["entity"])
@@ -317,7 +323,11 @@ class Runtime:
                             break
                         await asyncio.sleep(.2)
             except Exception:status="failed"
-            finally:self.refreshing.discard(pid);self.notify()
+            finally:
+                if status=="reported":self.unconfirmed_volume.pop(pid,None)
+                elif manual and before is not None and reported_volume(before.attributes) is not None:
+                    self.unconfirmed_volume[pid]=before.last_reported
+                self.refreshing.discard(pid);self.notify()
             return {"id":pid,"status":status}
         tasks=[]
         for p in targets:

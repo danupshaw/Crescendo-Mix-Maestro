@@ -361,7 +361,7 @@ try:
    page.close()
   # Two slots, oldest replacement, existing string migration, independent sizing.
   page=go((1600,900),"desktop-focus","count=10&cols=3")
-  page.evaluate("localStorage.setItem('crescendo.focus.v3:local', JSON.stringify('test-0'))")
+  page.add_init_script("localStorage.setItem('crescendo.focus.v3:local', JSON.stringify('test-0'))")
   page.reload();page.locator("crescendo-app .focused").first.wait_for()
   assert page.locator("crescendo-app .focused").count()==1
   c=page.locator('crescendo-app .grid .player[data-card-id="test-1"]')
