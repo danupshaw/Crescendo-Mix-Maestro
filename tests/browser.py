@@ -235,6 +235,24 @@ try:
   assert mute.get_attribute("aria-busy") is None
   assert mute.get_attribute("aria-pressed")=="true"
   page.close()
+  # Durable history scroll and contextual action across remount and full reload.
+  page=go((390,844),"v4-history-restore","view=history&historyLong=1")
+  page.locator("crescendo-app .history-record").nth(10).scroll_into_view_if_needed()
+  page.locator("crescendo-app .history-record").nth(10).locator("button[data-action=history-menu]").click()
+  page.wait_for_timeout(400)
+  getscroll="el=>el.scrollTop"
+  y=page.locator("crescendo-app .shell").evaluate(getscroll)
+  assert y>200 and page.locator("crescendo-app .record-menu").count()==1
+  page.evaluate("""()=>{const old=document.querySelector('crescendo-app'),h=old.hass;old.remove();const fresh=document.createElement('crescendo-app');fresh.hass=h;document.body.append(fresh)}""")
+  page.locator("crescendo-app .record-menu").wait_for()
+  page.wait_for_timeout(350)
+  assert abs(page.locator("crescendo-app .shell").evaluate(getscroll)-y)<25
+  page.reload()
+  page.locator("crescendo-app .record-menu").wait_for()
+  page.wait_for_timeout(350)
+  assert abs(page.locator("crescendo-app .shell").evaluate(getscroll)-y)<25
+  page.locator("crescendo-app .record-menu button[data-action=delete-history]").wait_for()
+  page.close()
   assert not errors,errors
   browser.close()
  print("PASS: 10 viewport/view screenshots; compact progress absent, popup dismissal, group presentation, manual focus, external volume update; no document/card overflow or JS errors")

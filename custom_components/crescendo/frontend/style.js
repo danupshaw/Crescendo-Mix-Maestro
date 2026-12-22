@@ -229,4 +229,11 @@ button[data-pending]{opacity:1;cursor:progress}
 .external-shell{background:transparent;padding:0;pointer-events:none}
 .external-shell dialog{pointer-events:auto}.external-shell .dialog-message{pointer-events:auto}
 @container(max-width:550px){.player-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}.player-filters button{min-width:0}.player:not(.expanded-player).density-comfortable{padding:13px;gap:9px}.player:not(.expanded-player).density-adaptive{padding:9px;gap:6px}.player:not(.expanded-player).density-dense{padding:6px;gap:4px}.player.expanded-player{padding:9px}.player.expanded-player .transport .icon{width:28px;flex-basis:28px}.player.expanded-player .transport{gap:2px}}
+
+.player.gradient .backdrop:after{display:none}
+dialog.player-dialog{padding:0;background:transparent;border:0;box-shadow:none}
+dialog.player-dialog .expanded-player{min-height:100%;overflow:hidden}
+dialog.player-dialog .dialog-message{position:sticky;top:8px;z-index:10;height:0}
+.player.expanded-player .dialog-head h2{font-size:20px;margin:0}
+.player.gradient .name,.player.gradient .open,.player.gradient .secondary-controls,.player.gradient .artist{color:inherit}
 `;

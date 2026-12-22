@@ -2,6 +2,9 @@
 from copy import deepcopy
 from uuid import NAMESPACE_URL, uuid5
 
+def category_id(name):
+    return str(uuid5(NAMESPACE_URL,"crescendo:category:"+name.casefold()))
+
 MODES={"classic","gradient","artwork","blur"}
 def migrate(value):
     result=deepcopy(value)
@@ -24,7 +27,7 @@ def migrate(value):
                      if isinstance(p.get("category"),str) and p["category"].strip())
         lookup={}
         for name in names:
-            lookup.setdefault(name.casefold(), {"id":str(uuid5(NAMESPACE_URL,"crescendo:category:"+name.casefold())), "name":name})
+            lookup.setdefault(name.casefold(), {"id":category_id(name), "name":name})
         result["categories"]=list(lookup.values())
         for p in result.get("players",{}).values():
             name=p.pop("category",None)

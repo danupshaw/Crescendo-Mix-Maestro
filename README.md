@@ -154,7 +154,19 @@ popup: active
 
 An optional `name` customizes the launcher label. The launcher opens a native browser dialog using Crescendo's actual presentation components. It does not change the dashboard route or create entities. Close lyrics/artwork to return to player controls, then close the player to return to the original popup.
 
-**Bubble Card:** add a Crescendo launcher as a normal card inside your existing Bubble Card popup stack. Bubble Card is optional; Crescendo manages its own nested dialogs. Actual interoperability depends on the installed Bubble Card version.
+**Bubble Card:** add a Crescendo launcher as a normal card inside your existing Bubble Card popup stack, for example:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: '#crescendo-mixer'
+  - type: custom:crescendo-launcher
+    popup: mixer
+```
+
+For Active Players use `#crescendo-active` and `popup: active`. Bubble Card is optional; Crescendo manages its own nested dialogs. Actual interoperability depends on the installed Bubble Card version.
 
 **Frontend integration contract:** with the module and a launcher supplying the current Home Assistant context on the dashboard, dispatch a bubbling/composed `ll-custom` event with detail `{crescendo: {popup: "mixer"}}` (or `"active"`). This matches the custom-event payload contract; Floating Nav Bar's current action editor does not expose a generic custom-event action. Its future adapter can dispatch this event instead of navigating. No Floating Nav Bar changes are included.
 

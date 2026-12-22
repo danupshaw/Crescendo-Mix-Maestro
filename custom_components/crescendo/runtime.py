@@ -14,7 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval,async_call_later
 from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status
 from .journal_owner import acquire_owner,release_owner
-from .preferences import migrate,appearance_tokens
+from .preferences import migrate,appearance_tokens,category_id
 from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
 
 _LOGGER=logging.getLogger(__name__)
@@ -54,7 +54,11 @@ class Runtime:
                 if await backup.async_load() is None:await backup.async_save(saved)
             self.settings=self.validate_settings(saved.get("settings",{}))
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
-            if saved.get("schema",1)<4:await self.persist()
+            if saved.get("schema",1)<4:
+                inventory=self.inventory()
+                for pid,pref in self.settings["players"].items():
+                    if "categories" not in pref and pid in inventory:pref["categories"]=inventory[pid]["categories"]
+                await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
@@ -106,7 +110,7 @@ class Runtime:
             if not isinstance(group_members,(list,tuple)):group_members=[]
             records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
                "platform":e.platform,"area":area.name if area else "Unassigned","state":s,
-               "categories":pref.get("categories",[cat["id"] for cat in self.settings["categories"] if cat["name"]==("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music")]),
+               "categories":pref.get("categories",[cat["id"] for cat in self.settings["categories"] if cat["id"]==category_id("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music")]),
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
                "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
                "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
