@@ -429,6 +429,7 @@ class Runtime:
         g=next((g for g in groups if g["id"]==gid and g["ready"]),None)
         if not g:raise ValueError("Group is no longer playing confirmed shared content. Open individual members.")
         members=[inventory[x] for x in g["members"]]
+        if any(p.get("members") and not set(p["members"]).issubset(g["members"]) for p in members):raise ValueError("A native speaker group includes players outside this Crescendo Group. Control members individually.")
         if action=="volume":return await self.group_volume(g["members"],value,self.settings["group_mode"],context,allow_main=True)
         if action not in ("play","pause","mute","stop","next","previous"):raise ValueError("Group action not supported")
         eligible=native_targets([p for p in members if action in p["caps"]],action)

@@ -245,6 +245,12 @@ try:
   assert abs(page.locator("crescendo-app .settings-scroll").evaluate("el=>el.scrollTop")-scroll)<25
   assert page.locator('crescendo-app select[data-setting=layout]').input_value()=="bubble"
   page.locator('crescendo-app button[data-action=nav][data-id=players]').click()
+  page.evaluate("fixture.rejectSave=true")
+  page.locator('crescendo-app button[data-action=save-continue]').click()
+  page.locator("crescendo-app .toast.error").wait_for()
+  assert page.locator("crescendo-app .shell.view-settings").count()==1
+  assert page.locator("crescendo-app .save.dirty").count()==1
+  page.evaluate("fixture.rejectSave=false")
   page.locator('crescendo-app button[data-action=save-continue]').click()
   assert page.locator("crescendo-app .shell.view-players").count()==1
   assert page.locator("crescendo-app .grid .player.bubble.density-dense").count()>0
@@ -273,6 +279,12 @@ try:
   page.evaluate("""()=>{const old=document.querySelector('crescendo-app'),h=old.hass;old.remove();const fresh=document.createElement('crescendo-app');fresh.hass=h;document.body.append(fresh)}""")
   page.locator("crescendo-app .record-menu").wait_for()
   page.wait_for_timeout(350)
+  assert abs(page.locator("crescendo-app .shell").evaluate(getscroll)-y)<25
+  page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));fixture.changeVolume('studio-fixture',.61)}""")
+  page.wait_for_timeout(350)
+  page.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'))}""")
+  page.wait_for_timeout(350)
+  assert page.locator("crescendo-app .record-menu").count()==1
   assert abs(page.locator("crescendo-app .shell").evaluate(getscroll)-y)<25
   page.reload()
   page.locator("crescendo-app .record-menu").wait_for()
