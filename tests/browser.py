@@ -93,14 +93,12 @@ try:
   page.locator("crescendo-app dialog[open]").wait_for()
   assert page.locator("crescendo-app dialog .progress").count()==1
   page.locator("crescendo-app dialog .art .media-art.ready").wait_for()
-  page.wait_for_timeout(650)
-  assert page.locator("crescendo-app dialog .art .media-art").evaluate("(x)=>x.naturalWidth>0 && Number(getComputedStyle(x).opacity)>.99")
+  page.wait_for_function("""()=>{const x=document.querySelector("crescendo-app").shadowRoot.querySelector("dialog .art .media-art.ready");return x&&x.naturalWidth>0&&Number(getComputedStyle(x).opacity)>.99}""",timeout=5000)
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-expanded-player.png")))
   page.locator('crescendo-app dialog button[data-action="art-full"]').click()
   assert page.locator("crescendo-app .art-mode").count()==1
   page.locator("crescendo-app dialog .art .media-art.ready").wait_for()
-  page.wait_for_timeout(650)
-  assert page.locator("crescendo-app dialog .art .media-art").evaluate("(x)=>x.naturalWidth>0 && Number(getComputedStyle(x).opacity)>.99")
+  page.wait_for_function("""()=>{const x=document.querySelector("crescendo-app").shadowRoot.querySelector("dialog .art .media-art.ready");return x&&x.naturalWidth>0&&Number(getComputedStyle(x).opacity)>.99}""",timeout=5000)
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-art-expanded.png")))
   page.locator('crescendo-app dialog button[data-action="art-full"]').click()
   assert page.locator("crescendo-app .expanded").count()==1
