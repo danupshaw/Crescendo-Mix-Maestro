@@ -17,3 +17,9 @@ Old dashboard links can be replaced with /crescendo/players, /crescendo/mixer, /
 ## 0.3.0 interface
 
 Use Active to display playing, buffering, eligible paused and pinned players; All players also shows inactive enrolled players enabled on the main page. Compact pins control visibility; the expanded thumbtack controls focus independently. Lyrics and artwork close to the previous player controls. Mixer master volume commits only after releasing the slider, with the original gesture volumes as its baseline. The Settings preview is isolated from devices. Genius fallback selection appears only when association cannot be established.
+
+## Version 0.4
+
+Click the Active/All pill to cycle; select categories, areas, or groups in the dropdowns. Viewing a group does not activate it. Use Settings → Manage categories for the persistent library. The separate focus icon selects one enlarged player; pinning continues to control inactive-player visibility. Save settings using the viewport footer, or choose Save, Discard or Stay on an internal view change with unsaved edits.
+
+Settings → Dashboard integration provides copyable launcher YAML. Register the module as a JavaScript resource once, then use the custom launcher card. See README for setup and external frontend invocation. The mixer uses the group adjustment mode from Settings → Volume.

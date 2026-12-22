@@ -39,12 +39,24 @@ def history_art(value):
     # Signed URLs and query tokens are intentionally not written to history.
     return safe_art(value).split("?")[0].split("#")[0]
 
+STREAMING_PROVIDERS={"apple music","spotify","amazon music","amazon music unlimited","pandora","tunein","iheartradio","youtube music","tidal","deezer","audible"}
+def album_source(album,source):
+    """Separate known service labels without fabricating unknown album metadata."""
+    album=clean(album);source=clean(source)
+    if album.casefold() in STREAMING_PROVIDERS:
+        if source.casefold() not in STREAMING_PROVIDERS:source=album
+        album=""
+    elif album and album.casefold()==source.casefold():
+        album=""
+    return album,source
+
 def metadata(attrs):
+    album,source=album_source(attrs.get("media_album_name"),attrs.get("source") or attrs.get("app_name"))
     return dict(title=clean(attrs.get("media_title") or attrs.get("media_series_title") or attrs.get("media_channel")),
-                artist=clean(attrs.get("media_artist")), album=clean(attrs.get("media_album_name")),
+                artist=clean(attrs.get("media_artist")), album=album,
                 media_type=clean(attrs.get("media_content_type")) or "unknown",
                 media_id=clean(attrs.get("media_content_id"),2048),
-                source=clean(attrs.get("source") or attrs.get("app_name")),
+                source=source,
                 artwork=history_art(attrs.get("entity_picture")), duration=number(attrs.get("media_duration")))
 
 def track_key(m):

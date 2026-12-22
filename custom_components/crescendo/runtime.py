@@ -14,7 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval,async_call_later
 from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status
 from .journal_owner import acquire_owner,release_owner
-from .preferences import migrate,appearance_tokens
+from .preferences import migrate,appearance_tokens,category_id
 from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
 
 _LOGGER=logging.getLogger(__name__)
@@ -22,8 +22,8 @@ DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
           "card_appearance":"classic","step":1,
           "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
           "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
-          "systems":[],"presets":[],"fallback":"note"}
-PREFS={"name","icon","visible","main","mixer","pinned","order","category","maximum","card_appearance","fixed","lyrics_sensor"}
+          "systems":[],"presets":[],"categories":[],"fallback":"note"}
+PREFS={"name","icon","visible","main","mixer","pinned","order","categories","maximum","card_appearance","fixed","lyrics_sensor"}
 ENUMS={"theme":{"auto","light","dark"},"layout":{"balanced","bubble","compact"},
        "density":{"adaptive","comfortable","dense"},"card_appearance":{"classic","gradient","artwork","blur"},
        "focus_end":{"compact","keep","timeout"},"group_mode":{"relative","proportional","equal"},"fallback":{"mascot","note"}}
@@ -38,7 +38,7 @@ class Runtime:
     def __init__(self,hass,entry):
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
-        self.settings=deepcopy(DEFAULTS);self.revision=0;self.settings_lock=asyncio.Lock()
+        self.settings=migrate(deepcopy({k:v for k,v in DEFAULTS.items() if k!="categories"}));self.revision=0;self.settings_lock=asyncio.Lock()
         self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         saved=await self.store.async_load()
@@ -49,9 +49,16 @@ class Runtime:
             if saved.get("schema",1)<3:
                 backup=Store(self.hass,1,"crescendo.settings.v2-backup",private=True)
                 if await backup.async_load() is None:await backup.async_save(saved)
+            if saved.get("schema",1)<4:
+                backup=Store(self.hass,1,"crescendo.settings.v3-backup",private=True)
+                if await backup.async_load() is None:await backup.async_save(saved)
             self.settings=self.validate_settings(saved.get("settings",{}))
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
-            if saved.get("schema",1)<3:await self.persist()
+            if saved.get("schema",1)<4:
+                inventory=self.inventory()
+                for pid,pref in self.settings["players"].items():
+                    if "categories" not in pref and pid in inventory:pref["categories"]=inventory[pid]["categories"]
+                await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
@@ -102,14 +109,14 @@ class Runtime:
             group_members=a.get("group_members") or []
             if not isinstance(group_members,(list,tuple)):group_members=[]
             records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
-               "platform":e.platform,"area":area.name if area else "Unassigned","state":s,
-               "category":pref.get("category") or ("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music"),
+               "platform":e.platform,"area":area.name if area else "Unassigned","area_id":area_id if area else "","state":s,
+               "categories":pref.get("categories",[cat["id"] for cat in self.settings["categories"] if cat["id"]==category_id("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music")]),
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
                "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
                "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
-               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":bool(a.get("is_volume_muted")),
+               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
-               "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":bool(a.get("shuffle")),
+               "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":a.get("shuffle") if type(a.get("shuffle")) is bool else None,
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
                "members":[member.id for x in group_members if isinstance(x,str) and (member:=registry.async_get(x)) is not None and not member.disabled_by],
                "echo":echo_capable(e.platform,dev.model if dev else "",dev.model_id if dev else "",int(number(a.get("supported_features"),0))) and self.hass.services.has_service("media_player","play_media"),
@@ -161,6 +168,14 @@ class Runtime:
             if k in value:
                 if type(value[k]) is not bool:raise ValueError("Invalid "+k)
                 result[k]=value[k]
+        categories=value.get("categories",[])
+        if not isinstance(categories,list) or len(categories)>250:raise ValueError("Invalid categories")
+        cat_ids=set();cat_names=set()
+        for row in categories:
+            if not isinstance(row,dict):raise ValueError("Invalid category")
+            cid=clean(row.get("id"),80);name=clean(row.get("name"),100)
+            if not cid or not name or cid in cat_ids or name.casefold() in cat_names:raise ValueError("Unique category name and identity required")
+            cat_ids.add(cid);cat_names.add(name.casefold());result["categories"].append({"id":cid,"name":name})
         prefs=value.get("players",{})
         if not isinstance(prefs,dict) or len(prefs)>1000:raise ValueError("Invalid player settings")
         for pid,fields in prefs.items():
@@ -174,6 +189,9 @@ class Runtime:
                     n=number(v)
                     if n is None or not 0<=n<=(100 if k=="maximum" else 100000):raise ValueError("Invalid player number")
                     p[k]=int(n)
+                elif k=="categories":
+                    if not isinstance(v,list) or any(not isinstance(x,str) or x not in cat_ids for x in v):raise ValueError("Invalid category assignment")
+                    p[k]=list(dict.fromkeys(v))
                 elif k in ENUMS:
                     if v not in ENUMS[k]:raise ValueError("Invalid appearance")
                     p[k]=v
@@ -212,7 +230,7 @@ class Runtime:
                 result[kind].append({"id":id,"name":name,**r})
         return result
     async def persist(self):
-        await self.store.async_save({"schema":3,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
+        await self.store.async_save({"schema":4,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
     async def resolve_lyrics(self,player):
         from .lyrics_adapter import status
         manual=self.settings["players"].get(player["id"],{}).get("lyrics_sensor")
@@ -261,21 +279,32 @@ class Runtime:
         for pid in dict.fromkeys(ids):
             p=inv.get(pid)
             if not p or not p["visible"] or not p["mixer"] or p["volume_status"] not in ("known","unknown"):continue
-            if (not manual and p["volume_status"]!="unknown") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<300:continue
+            if (not manual and p["volume_status"]!="unknown") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<(15 if manual else 300):continue
             targets.append(p)
             if len(targets)>=12:break
         async def one(p):
             pid=p["id"]
+            before=self.hass.states.get(p["entity"])
+            status="unconfirmed"
             try:
                 async with self.refresh_sem:
                     await asyncio.wait_for(self.hass.services.async_call("homeassistant","update_entity",{"entity_id":p["entity"]},blocking=True,context=context),10)
-            except (Exception,asyncio.CancelledError):pass
+                after=self.hass.states.get(p["entity"])
+                # An integration may not implement a fresh device query. A state
+                # report is observable evidence, not proof of an upstream poll.
+                if after and before and after.last_reported>before.last_reported and number(after.attributes.get("volume_level")) is not None:
+                    status="reported"
+            except Exception:status="failed"
             finally:self.refreshing.discard(pid);self.notify()
+            return {"id":pid,"status":status}
+        tasks=[]
         for p in targets:
             pid=p["id"];self.refreshing.add(pid);self.refresh_last[pid]=now
             task=self.hass.async_create_background_task(one(p),"crescendo volume refresh")
-            self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard)
-        self.notify();return [p["id"] for p in targets]
+            self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard);tasks.append(task)
+        self.notify()
+        if manual:return await asyncio.gather(*tasks)
+        return [p["id"] for p in targets]
     async def save(self,value,revision):
         async with self.settings_lock:
             if revision!=self.revision:raise ValueError("Settings changed elsewhere; reload before saving")

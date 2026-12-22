@@ -1,3 +1,11 @@
+## 0.4.0
+
+- Dashboard-embeddable Mixer and Active Players launchers, shared player and popup infrastructure.
+- Exclusive focused player, cycling visibility filter, centralized categories and group filtering.
+- Durable route, scroll, draft and contextual state; Settings Save footer and leave confirmation.
+- Shared pending-state indicators, manual refresh reporting, metadata normalization, appearance and density repairs.
+- Schema 4 preserves existing configuration and journal; optional Genius URL enhancement omitted because no authoritative URL is exposed.
+
 ## 0.3.0
 
 - Refine navigation, session continuity, player layouts, mixer gesture handling, and settings appearance previews.

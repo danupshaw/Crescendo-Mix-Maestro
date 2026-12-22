@@ -47,14 +47,14 @@ jobs:
           python-version: '3.12'
       - run: python scripts/check_release.py --package
       - name: Retrieve previous published package
-        run: curl -fLsS https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.2.0/crescendo-0.2.0.zip -o dist/crescendo-0.2.0.zip
+        run: curl -fLsS https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.3.0/crescendo-0.3.0.zip -o dist/crescendo-0.3.0.zip
       - name: Test package inside official Home Assistant Core image
         run: |
           docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/ha_smoke.py
-      - name: Populated upgrade from published 0.2.0
+      - name: Populated upgrade from published 0.3.0
         run: docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project ghcr.io/home-assistant/home-assistant:${{ matrix.core }} tests/upgrade_smoke.py
-  publish-030:
-    # One-time owner-authorized 0.3.0 release, not an automatic future-release policy.
+  publish-040:
+    # One-time owner-authorized 0.4.0 release, not an automatic future-release policy.
     needs: [verify, core-smoke]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -70,14 +70,14 @@ jobs:
         with:
           name: synthetic-ui-verification
           path: rendered
-      - name: Publish tested 0.3.0
+      - name: Publish tested 0.4.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(python -c 'import json; print(json.load(open("custom_components/crescendo/manifest.json"))["version"])')" = "0.3.0"
-          if gh release view v0.3.0 > /dev/null 2>&1; then
+          test "$(python -c 'import json; print(json.load(open("custom_components/crescendo/manifest.json"))["version"])')" = "0.4.0"
+          if gh release view v0.4.0 > /dev/null 2>&1; then
             echo 'Release already exists; do not overwrite.'
             exit 0
           fi
-          gh release create v0.3.0 dist/crescendo-0.3.0.zip rendered/settings-mobile.png rendered/chromium-enroll.png rendered/mobile.png rendered/chromium-expanded-player.png rendered/chromium-art-expanded.png rendered/mobile-mixer.png rendered/mobile-history.png rendered/desktop-light.png rendered/webkit-mobile-mixer.png rendered/chromium-mobile-expanded.png rendered/chromium-appearance-preview.png --target "$GITHUB_SHA" --title "Crescendo 0.3.0" --notes-file docs/RELEASE-NOTES.md
-          gh release view v0.3.0 --json tagName,isDraft,isPrerelease,url
+          gh release create v0.4.0 dist/crescendo-0.4.0.zip rendered/settings-mobile.png rendered/chromium-enroll.png rendered/mobile.png rendered/chromium-expanded-player.png rendered/chromium-art-expanded.png rendered/mobile-mixer.png rendered/mobile-history.png rendered/desktop-light.png rendered/webkit-mobile-mixer.png rendered/chromium-mobile-expanded.png rendered/chromium-appearance-preview.png --target "$GITHUB_SHA" --title "Crescendo 0.4.0" --notes-file docs/RELEASE-NOTES.md
+          gh release view v0.4.0 --json tagName,isDraft,isPrerelease,url

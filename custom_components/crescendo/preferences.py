@@ -1,5 +1,9 @@
 """Non-destructive, idempotent 0.1/0.2 → 0.3 settings migration."""
 from copy import deepcopy
+from uuid import NAMESPACE_URL, uuid5
+
+def category_id(name):
+    return str(uuid5(NAMESPACE_URL,"crescendo:category:"+name.casefold()))
 
 MODES={"classic","gradient","artwork","blur"}
 def migrate(value):
@@ -16,6 +20,19 @@ def migrate(value):
         appearance(p)
         if p.get("visible"):
             p.setdefault("main",True);p.setdefault("mixer",True)
+    if "categories" not in result:
+        # Stable identities, deterministic migration including un-enrolled preferences.
+        names=["Music","TV"]
+        names.extend(p["category"].strip() for p in result.get("players",{}).values()
+                     if isinstance(p.get("category"),str) and p["category"].strip())
+        lookup={}
+        for name in names:
+            lookup.setdefault(name.casefold(), {"id":category_id(name), "name":name})
+        result["categories"]=list(lookup.values())
+        for p in result.get("players",{}).values():
+            name=p.pop("category",None)
+            if isinstance(name,str) and name.strip():
+                p["categories"]=[lookup[name.strip().casefold()]["id"]]
     return result
 
 def appearance_tokens(mode):
