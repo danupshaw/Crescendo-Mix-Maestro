@@ -1,11 +1,12 @@
-## Crescendo 0.4.0 — Dashboard integration and interface continuity
+## Crescendo 0.4.1 — desktop layout, focus and reliability
 
-- Dashboard launcher cards open the same Mixer and Active Players interfaces without leaving a dashboard. Register the supplied module as a Lovelace resource once. No dashboard is edited automatically.
-- Compact cycling visibility filter, category/area and speaker-group filters; persistent multi-category library with stable identities and versioned migration.
-- Exclusive embedded focus, shared expanded player appearance, consolidated transport controls, and pending-state spinners for observable commands.
-- Immediate layout, density and appearance previews; richer artwork gradients, restrained blur, isolated sample player.
-- Viewport-owned Settings Save footer, guarded internal/native view changes, draft recovery, browser-local scroll and nested-popup state.
-- Mixer uses the saved adjustment mode; manual refresh requests Home Assistant update_entity and distinguishes new reports from unconfirmed refreshes.
-- History action pill, album/provider normalization, retained playback journal.
+Back up, update through the existing HACS custom repository, restart Home Assistant and reload the frontend. If you use a dashboard launcher, update its existing resource URL to `/crescendo_static/crescendo.js?v=0.4.1`.
 
-Update through the existing HACS custom repository, back up, restart Home Assistant, and reload frontend resources. Genius song links remain unavailable: the upstream integration retrieves a song internally but does not expose the song ID or page URL in supported attributes. Guessing slugs is not reliable. Device-specific refresh may return no new report, especially for push/cloud integrations. Physical iOS suspension and HACS rollout are separate manual acceptance checks.
+- Fixed 130 px desktop mixer channels, natural wrapping and a left-aligned master fader approximately five channels wide; mobile horizontal scrolling is preserved.
+- Settings → Player presentation → Desktop player columns: 2–6; 2/3 horizontal, 4 condensed horizontal, 5/6 artwork-led vertical. Compact layout and density still determine artwork shape, spacing and padding.
+- Up to two focused players; the thumbtack controls focus, the expand icon opens controls only. A third focus replaces the oldest. Use the separate Keep visible when inactive checkbox in player settings.
+- Responsive focused-player sizing independent of compact columns; desktop focus stays on the left.
+- Corrected LAN HTTP creation, semantic unsaved-changes detection, sticky save, and shared wheel scrolling.
+- Fair, bounded volume refresh with delayed state-report reconciliation and explicit last-known/unknown values.
+
+Alexa Media Player 5.26.0 has no dedicated read-volume service and its uncached state refresh passes an unsupported keyword to the internal state function. Crescendo uses the public Home Assistant update_entity service and does not patch Alexa Media Player, fabricate readings or change actual volume as a refresh workaround. Real Echo/device and mobile Companion App acceptance remain separate from simulated tests.

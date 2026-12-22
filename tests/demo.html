@@ -17,8 +17,11 @@ const players=[
  {...base,id:"offline-fixture",name:"Portable Speaker",volume_status:"unavailable",artwork:"",state:"unavailable",title:"",artist:"",album:"",caps:[],volume:null,area:"Patio"},
  {...base,id:"fixed-fixture",name:"Fixed Output",volume_status:"fixed",state:"idle",title:"",artist:"",album:"",caps:["play","pause"],volume:null,area:"Rack",artwork:""}
 ];
-players.forEach(p=>p.categories=[p.category==="Music"?"music-fixture":"tv-fixture"]);players[0].appearance.background=params.get("mode")||"classic";players.forEach((p,i)=>p.order=i);players[6].volume_status="unknown";players[6].state="idle";players[6].caps=["volume","mute"];
-const settings={categories:[{id:"music-fixture",name:"Music"},{id:"tv-fixture",name:"TV"}],players:Object.fromEntries(players.map(p=>[p.id,{visible:true,main:true,mixer:true,order:players.indexOf(p),categories:p.categories}])),card_appearance:"classic",theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
+if(params.has("count")){
+ const n=Number(params.get("count"));players.splice(0,players.length,...Array.from({length:n},(_,i)=>({...base,id:"test-"+i,name:"Fixture channel "+(i+1),media_id:"fixture:"+i,volume:i%10/10,artwork:art(i%4),area:"Fixture",order:i})))
+}
+players.forEach(p=>p.categories=[p.category==="Music"?"music-fixture":"tv-fixture"]);players[0].appearance.background=params.get("mode")||"classic";players.forEach((p,i)=>p.order=i);if(!params.has("count")){players[6].volume_status="unknown";players[6].state="idle";players[6].caps=["volume","mute"];}
+const settings={categories:[{id:"music-fixture",name:"Music"},{id:"tv-fixture",name:"TV"}],players:Object.fromEntries(players.map(p=>[p.id,{visible:true,main:true,mixer:true,order:players.indexOf(p),categories:p.categories}])),card_appearance:"classic",desktop_columns:Number(params.get("cols")||3),theme:params.get("theme")||"light",layout:"balanced",density:"adaptive",background:"classic",accent:"fixed",border:"fixed",glow:"fixed",step:1,volume_timing:200,show_paused:true,paused_timeout:0,focus_end:"compact",focus_timeout:60,group_mode:"relative",retention:365,history_enabled:true,systems:[],presets:[{id:"preset-fixture",name:"Evening listening",native:false,members:{"studio-fixture":{volume:25,mute:null}}}],dashboard_path:"crescendo-media",fallback:"mascot"};
 const history=players.slice(0,5).map((p,i)=>({id:i+1,title:p.title,artist:p.artist,album:p.album,media_type:p.media_type,media_id:p.media_id,artwork_demo:p.artwork,source:p.source,started:now-i*480-300,ended:now-i*480-50,listened:250,players:[{player:p.id,name:p.name,area:p.area}]}));
 if(params.get("historyLong"))for(let i=5;i<45;i++)history.push({...history[i%5],id:i+1,started:now-i*600-300});
 let revision=0,subscribers=[],commands=[],refreshes=[];window.fixture={players,settings,commands,refreshes,changeVolume(id,v){players.find(p=>p.id===id).volume=v;subscribers.forEach(f=>f())}};
@@ -27,7 +30,7 @@ if(params.get("native"))window.history.replaceState(null,"","/crescendo-media/pl
 app.setConfig({view:params.get("view")||"players"});
 app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscribers.push(fn);return()=>subscribers=subscribers.filter(x=>x!==fn)}},async callWS(msg){
  const p=msg.payload||{};
- if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.4.0"});
+ if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.4.1"});
  if(msg.op==="history")return history;
  if(msg.op==="history_players")return [...history.flatMap(r=>r.players),{player:"removed-fixture",name:"Former player",area:""}];
  if(msg.op==="queue")return {queue_id:"queue-fixture",items:[{id:"item-1",name:"Original track"},{id:"item-2",name:"Second original track"}],current_id:"item-1",offset:0,total:2,actions:["play","remove","move"]};
@@ -39,7 +42,7 @@ app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscri
  if(msg.op==="group_volume"){commands.push(p);return p.ids.map(id=>({id,submitted:true}))}
  if(msg.op==="pin"){settings.players[p.id].pinned=p.pinned;players.find(x=>x.id===p.id).pinned=p.pinned;revision++;return structuredClone({settings,revision,players})}
  if(msg.op==="refresh_volume"){refreshes.push(p);return p.manual?p.ids.map(id=>({id,status:"reported"})):p.ids;}
- if(msg.op==="save"){Object.assign(settings,p.settings);for(const x of players){Object.assign(x,settings.players[x.id]||{});x.appearance={background:settings.players[x.id]?.card_appearance||settings.card_appearance,accent:"artwork",border:"artwork",glow:"artwork"}};revision++;return structuredClone({settings,revision,players})}
+ if(msg.op==="save"){if(window.fixture.rejectSave)throw Error("Fixture save rejected");Object.assign(settings,p.settings);for(const x of players){Object.assign(x,settings.players[x.id]||{});x.appearance={background:settings.players[x.id]?.card_appearance||settings.card_appearance,accent:"artwork",border:"artwork",glow:"artwork"}};revision++;return structuredClone({settings,revision,players})}
  return [];
 }};
 </script></body></html>

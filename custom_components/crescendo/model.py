@@ -139,9 +139,13 @@ def caps(attrs, state):
     return result
 
 
+def reported_volume(attrs):
+    value=number(attrs.get("volume_level"))
+    return value if value is not None and 0<=value<=1 else None
+
 def volume_status(attrs,state,fixed=False):
     if state in ("unavailable","unknown"):return "unavailable"
     if fixed or attrs.get("volume_fixed") is True or attrs.get("fixed_volume") is True:return "fixed"
     c=caps(attrs,state)
-    if "volume" in c:return "known" if number(attrs.get("volume_level")) is not None else "unknown"
+    if "volume" in c:return "known" if reported_volume(attrs) is not None else "unknown"
     return "step" if "step" in c else "unsupported"

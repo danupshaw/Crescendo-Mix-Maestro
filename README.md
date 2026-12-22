@@ -3,18 +3,18 @@
 # Crescendo
 **Whole home media player orchestration**
 
-Target version: 0.4.0
+Target version: 0.4.1
 
-## Crescendo 0.4.0 — dashboard integration and interface reliability
+## Crescendo 0.4.1 — desktop layout, focus and reliability
 
-Update through the existing HACS custom repository, restart Home Assistant and reload the application. Back up first. An existing recognized Crescendo dashboard is retained; the application uses its route rather than creating another dashboard.
+Back up, update through the existing HACS custom repository, restart Home Assistant and reload the frontend. If you use a dashboard launcher, update its existing resource URL to `/crescendo_static/crescendo.js?v=0.4.1`.
 
-- One cycling Active/All button, category and area dropdown, and non-mutating group filter.
-- Embedded exclusive focus, shared artwork presentation, and pending command indicators.
-- Mixer and Active Players dashboard popups; no mandatory third-party popup dependency.
-- Persistent category library, live layout/density/appearance previews, and viewport Settings Save footer.
-- Selective supported volume refresh and commit-on-release master adjustment.
-- Browser-scoped scroll, open popup, contextual action and draft recovery; existing history retained.
+- Fixed 130 px desktop mixer channels, natural wrapping and a left-aligned master fader approximately five channels wide; mobile horizontal scrolling is preserved.
+- Settings → Player presentation → Desktop player columns: 2–6; 2/3 horizontal, 4 condensed horizontal, 5/6 artwork-led vertical. Compact layout and density still determine artwork shape, spacing and padding.
+- Up to two focused players; the thumbtack controls focus, the expand icon opens controls only. A third focus replaces the oldest. Use the separate Keep visible when inactive checkbox in player settings.
+- Responsive focused-player sizing independent of compact columns; desktop focus stays on the left.
+- Corrected LAN HTTP creation, semantic unsaved-changes detection, sticky save, and shared wheel scrolling.
+- Fair, bounded volume refresh with delayed state-report reconciliation and explicit last-known/unknown values.
 
 Crescendo is a central control surface for existing Home Assistant media players. Bring music, television, receivers and whole-home audio together, see what is playing, control compatible players, and keep a private listening and viewing journal. Crescendo complements Music Assistant rather than competing with it.
 
@@ -90,17 +90,17 @@ Review release notes, make a Home Assistant backup and preserve existing Crescen
 
 Actual rendered application using synthetic media fixtures (not private household data or physical-device screenshots).
 
-<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/desktop-light.png" width="800" alt="Desktop light theme"></details>
-<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/mobile.png" width="390" alt="Mobile compact cards"></details>
-<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/settings-mobile.png" width="390" alt="Selected player settings"></details>
-<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/chromium-enroll.png" width="500" alt="Player selection"></details>
-<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
-<details><summary>Mobile expanded controls</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/chromium-mobile-expanded.png" width="390" alt="Mobile expanded player"></details>
-<details><summary>Live appearance preview</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/chromium-appearance-preview.png" width="500" alt="Appearance preview"></details>
-<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
-<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
-<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
-<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.0/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
+<details><summary>Desktop light theme</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/desktop-light.png" width="800" alt="Desktop light theme"></details>
+<details><summary>Mobile compact cards</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile.png" width="390" alt="Mobile compact cards"></details>
+<details><summary>Selected player settings</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/settings-mobile.png" width="390" alt="Selected player settings"></details>
+<details><summary>Player selection</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-enroll.png" width="500" alt="Player selection"></details>
+<details><summary>Expanded player</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-expanded-player.png" width="500" alt="Expanded player"></details>
+<details><summary>Mobile expanded controls</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-mobile-expanded.png" width="390" alt="Mobile expanded player"></details>
+<details><summary>Live appearance preview</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-appearance-preview.png" width="500" alt="Appearance preview"></details>
+<details><summary>Artwork expansion</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/chromium-art-expanded.png" width="500" alt="Artwork expansion"></details>
+<details><summary>Mobile console mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile-mixer.png" width="390" alt="Mobile console mixer"></details>
+<details><summary>WebKit mobile mixer</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/webkit-mobile-mixer.png" width="390" alt="WebKit mobile mixer"></details>
+<details><summary>Mobile artwork-led history</summary><img src="https://github.com/danupshaw/Crescendo-Mix-Maestro/releases/download/v0.4.1/mobile-history.png" width="390" alt="Mobile artwork-led history"></details>
 
 ## Known limitations
 
@@ -137,7 +137,7 @@ Software is provided without warranty. Users are responsible for their installat
 After installing or updating Crescendo, register a **JavaScript module** resource in Home Assistant Settings → Dashboards → Resources (advanced mode may be required):
 
 ```
-/crescendo_static/crescendo.js?v=0.4.0
+/crescendo_static/crescendo.js?v=0.4.1
 ```
 
 If a Crescendo resource already exists, update its URL rather than creating a duplicate. Reload the dashboard. Add a manual card using either configuration:
@@ -172,14 +172,20 @@ For Active Players use `#crescendo-active` and `popup: active`. Bubble Card is o
 
 ## Organizing players and editing settings
 
-The Active/All pill cycles modes; the category/area and speaker group selectors are view filters, not grouping commands. Create or assign categories in individual player settings and rename, reorder or delete them under Manage categories. Categories use stable IDs. Deleting a category only removes that assignment. The visibility pin keeps inactive cards visible; the focus control enlarges exactly one player until released/replaced. Focused Alexa text commands appear at desktop widths only; open a full player to access them on mobile.
+The Active/All pill cycles modes; the category/area and speaker group selectors are view filters, not grouping commands. Create or assign categories in individual player settings and rename, reorder or delete them under Manage categories. Categories use stable IDs. Deleting a category only removes that assignment. The Keep visible when inactive setting keeps inactive cards visible; the thumbtack enlarges up to two players until released/replaced; a third replaces the oldest. Focused Alexa text commands appear at desktop widths only; open a full player to access them on mobile.
 
 Settings shows an always-available Save footer. Unsaved settings are retained locally during a frontend remount and saved only after confirmation. Native navigation outside the panel may remove the component before it can show a guard; the draft is retained for your return. Browser-local recovery is not a server-side backup. Clear browser website data to reset local interface state.
 
-Manual mixer refresh invokes Home Assistant's supported update_entity service, capped and rate-limited. Some cloud and push-based integrations cannot force immediate upstream readings; a service submission alone is not a fresh device volume confirmation. Crescendo reports new volume-bearing state reports separately from unconfirmed devices and continues listening for live updates.
+Manual mixer refresh invokes Home Assistant's supported update_entity service, using fair batches of up to 40 (12 for background refresh) and two concurrent requests. It waits briefly for delayed reports. Last-known values are excluded from master calculations. Some cloud and push-based integrations cannot force immediate upstream readings; a service submission alone is not a fresh device volume confirmation. Crescendo reports new volume-bearing state reports separately from unconfirmed devices and continues listening for live updates.
 
 The Genius lyrics integration remains optional. Upstream Genius Lyrics exposes title, artist, lyrics and artwork but no authoritative song-page URL or ID. Crescendo does not invent links or use unsupported scraping.
 
 ## Upgrade protection
 
-Schema 4 creates a private v3 settings backup before migrating legacy category strings to stable category IDs. Existing enrollment, order, pins, appearance, systems, presets and journal are retained. Back up Home Assistant before updating; for rollback restore the pre-upgrade settings backup and prior integration version while preserving the journal.
+Schema 5 creates a private v4 settings backup before adding desktop columns (default 3). Existing category identities and assignments remain unchanged. Existing enrollment, order, pins, appearance, systems, presets and journal are retained. Back up Home Assistant before updating; for rollback restore the pre-upgrade settings backup and prior integration version while preserving the journal.
+
+### Desktop layout exception
+
+Crescendo uses available desktop width for additional components, rather than stretching individual cards. Compact cards are capped at approximately 350/350/292/216/180 CSS pixels for the five column choices; narrow containers reduce the displayed column count. Focused cards are independently sized (about 350–480 px on desktop), stack as necessary, and never depend on the selected column count. The artwork-led 5/6-column layouts omit the volume slider; open a player or Mixer to adjust volume. Density and compact layout continue to control spacing and artwork shape; mobile uses the existing horizontal layout.
+
+Alexa Media Player 5.26.0 exposes no dedicated read-volume service. Its public update_entity path invokes async_update, which can use cached player information or request remote state; its uncached path currently passes an unsupported keyword to _api_get_state. Idle devices may omit volume. Crescendo does not modify Alexa Media Player, call private APIs, or issue a volume-setting command to obtain a reading. Unknown or last-known values remain honestly identified.

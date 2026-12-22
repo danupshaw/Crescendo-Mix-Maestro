@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)
-        with zipfile.ZipFile(ROOT/"dist/crescendo-0.4.0.zip") as archive:archive.extractall(path)
+        with zipfile.ZipFile(ROOT/"dist/crescendo-0.4.1.zip") as archive:archive.extractall(path)
         (path/"configuration.yaml").write_text("homeassistant:\n  name: Crescendo fixture\nhttp:\n  server_port: 18123\nfrontend:\nlovelace:\n")
         hass=await bootstrap.async_setup_hass(RuntimeConfig(config_dir=tmp))
         assert hass is not None
@@ -23,7 +23,7 @@ async def main():
             entry=result["result"]
             assert entry.state.value=="loaded",entry.state
             data=hass.data["crescendo"]
-            assert data["version"]=="0.4.0"
+            assert data["version"]=="0.4.1"
             runtime=data["runtime"]
             registry=er.async_get(hass)
             entity=registry.async_get_or_create("media_player","fixture","speaker",suggested_object_id="fixture_speaker")
@@ -36,16 +36,35 @@ async def main():
             assert runtime.inventory()[entity.id]["pinned"]
             assert runtime.inventory()[entity.id]["main"] and runtime.inventory()[entity.id]["mixer"]
             hass.states.async_set(entity.entity_id,"playing",{**attrs,"volume_level":None})
-            assert runtime.inventory()[entity.id]["volume_status"]=="unknown" and "volume" in runtime.inventory()[entity.id]["caps"]
+            assert runtime.inventory()[entity.id]["volume_status"]=="last-known" and "volume" in runtime.inventory()[entity.id]["caps"]
             refresh_calls=[]
-            async def update_entity(call):refresh_calls.append(call.data)
+            async def update_entity(call):
+                refresh_calls.append(call.data)
+                # Delayed integration state publication after service acceptance.
+                hass.loop.call_later(.4,lambda:hass.states.async_set(entity.entity_id,"idle",{**attrs,"volume_level":.55}))
             hass.services.async_register("homeassistant","update_entity",update_entity)
             assert await runtime.refresh_volume([entity.id],Context())==[entity.id]
             assert not await runtime.refresh_volume([entity.id],Context())
             await asyncio.gather(*runtime.refresh_tasks)
-            assert len(refresh_calls)==1
+            assert len(refresh_calls)==1 and runtime.inventory()[entity.id]["volume"]==.55
             hass.states.async_set(entity.entity_id,"playing",attrs)
             assert not await runtime.refresh_volume([entity.id],Context())
+            others=[]
+            settings=runtime.snapshot()["settings"]
+            for i in range(20):
+                p=registry.async_get_or_create("media_player","fixture","unknown"+str(i),suggested_object_id="fixture_unknown_"+str(i))
+                hass.states.async_set(p.entity_id,"idle",{"supported_features":4})
+                settings["players"][p.id]={"visible":True}
+                others.append(p.id)
+            await runtime.save(settings,runtime.revision)
+            async def update_entity_many(call):
+                eid=call.data["entity_id"];refresh_calls.append(eid)
+                if isinstance(eid,list):eid=eid[0]
+                hass.loop.call_later(.1,lambda:hass.states.async_set(eid,"idle",{"supported_features":4,"volume_level":.25}))
+            hass.services.async_register("homeassistant","update_entity",update_entity_many)
+            result=await runtime.refresh_volume(others,Context(),manual=True)
+            assert len(result)==20 and all(r["status"]=="reported" for r in result),result
+            assert all(runtime.inventory()[pid]["volume"]==.25 for pid in others)
             from custom_components.crescendo.lyrics_adapter import association
             from types import SimpleNamespace
             from unittest.mock import patch

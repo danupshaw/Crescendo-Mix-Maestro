@@ -23,3 +23,7 @@ Use Active to display playing, buffering, eligible paused and pinned players; Al
 Click the Active/All pill to cycle; select categories, areas, or groups in the dropdowns. Viewing a group does not activate it. Use Settings → Manage categories for the persistent library. The separate focus icon selects one enlarged player; pinning continues to control inactive-player visibility. Save settings using the viewport footer, or choose Save, Discard or Stay on an internal view change with unsaved edits.
 
 Settings → Dashboard integration provides copyable launcher YAML. Register the module as a JavaScript resource once, then use the custom launcher card. See README for setup and external frontend invocation. The mixer uses the group adjustment mode from Settings → Volume.
+
+## Desktop and focus
+
+Choose 2–6 desktop compact columns in Player presentation; the higher densities use artwork-led cards without sliders. The thumbtack toggles shared focus and the expand icon only opens controls. Two focused players are allowed; focusing a third replaces the oldest. Keep visible when inactive is a separate player preference. Desktop mixer channels wrap at 130 px and master width is capped at 682 px; mobile remains horizontally scrollable.
