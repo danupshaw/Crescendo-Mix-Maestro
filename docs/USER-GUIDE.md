@@ -2,11 +2,11 @@
 
 Install/update via the existing public custom repository in Marketplace/HACS, restart HA, then open Crescendo from the sidebar. No additional dashboard is required.
 
-- **Players:** Select players in Settings, confirm, arrange and save. Two independent checkboxes govern appearance on the main page and mixer. Removing enrollment retains settings and history. Pin from a compact card; focus from the popup. The popup supports transport, artwork expansion/minimization, lyrics with return, queue, source, Echo commands and groups as capabilities allow.
+- **Players:** Select players in Settings, confirm, arrange and save. Two independent checkboxes govern appearance on the main page and mixer. Removing enrollment retains settings and history. Use Keep visible when inactive in player settings to pin independently of focus; the compact and expanded thumbtacks toggle focus. The popup supports transport, artwork expansion/minimization, lyrics with return, queue, source, Echo commands and groups as capabilities allow.
 - **Appearance:** choose Classic Foxy FM, Artwork gradient, Full artwork or Blurred artwork globally or per player. Preview the selected mode.
 - **Mixer:** scroll horizontally for more channels. Click names to open controls. Missing supported volumes are unknown, not zero; refresh in the background or manually. Group adjustment modes act only on known adjustable volumes. Device service acceptance does not confirm physical playback.
 - **History:** newest first with date groups, cached artwork when available, filters, CSV, individual action menus and clear under History and privacy. Shared history cannot be destructively shortened without agreement.
-- **Genius:** get the optional integration at https://github.com/robert-alfaro/genius-lyrics, install and configure to monitor the player. If association is ambiguous or unavailable, select a sensor override in advanced player settings. Crescendo never guesses based on similar names.
+- **Genius:** get the optional integration at https://github.com/robert-alfaro/genius-lyrics, install and configure to monitor the player. If association is ambiguous or unavailable, use the conditional sensor selector in the lyrics interface. Crescendo never guesses based on similar names.
 
 ## Upgrade / rollback
 
@@ -16,10 +16,14 @@ Old dashboard links can be replaced with /crescendo/players, /crescendo/mixer, /
 
 ## 0.3.0 interface
 
-Use Active to display playing, buffering, eligible paused and pinned players; All players also shows inactive enrolled players enabled on the main page. Compact pins control visibility; the expanded thumbtack controls focus independently. Lyrics and artwork close to the previous player controls. Mixer master volume commits only after releasing the slider, with the original gesture volumes as its baseline. The Settings preview is isolated from devices. Genius fallback selection appears only when association cannot be established.
+Use Active to display playing, buffering, eligible paused and pinned players; All players also shows inactive enrolled players enabled on the main page. In 0.3.0, compact pins controlled visibility and the expanded thumbtack controlled focus independently; the 0.4.1 controls are described below. Lyrics and artwork close to the previous player controls. Mixer master volume commits only after releasing the slider, with the original gesture volumes as its baseline. The Settings preview is isolated from devices. Genius fallback selection appears only when association cannot be established.
 
 ## Version 0.4
 
-Click the Active/All pill to cycle; select categories, areas, or groups in the dropdowns. Viewing a group does not activate it. Use Settings → Manage categories for the persistent library. The separate focus icon selects one enlarged player; pinning continues to control inactive-player visibility. Save settings using the viewport footer, or choose Save, Discard or Stay on an internal view change with unsaved edits.
+Click the Active/All pill to cycle; select categories, areas, or groups in the dropdowns. Viewing a group does not activate it. Use Settings → Manage categories for the persistent library. In 0.4.0, the separate focus icon selected one enlarged player; the 0.4.1 controls below supersede that behavior. Save settings using the viewport footer, or choose Save, Discard or Stay on an internal view change with unsaved edits.
 
 Settings → Dashboard integration provides copyable launcher YAML. Register the module as a JavaScript resource once, then use the custom launcher card. See README for setup and external frontend invocation. The mixer uses the group adjustment mode from Settings → Volume.
+
+## Desktop and focus
+
+Choose 2–6 desktop compact columns in Player presentation; the higher densities use artwork-led cards without sliders. The thumbtack toggles shared focus and the expand icon only opens controls. Two focused players are allowed; focusing a third replaces the oldest. Keep visible when inactive is a separate player preference. Desktop mixer channels wrap at 130 px and master width is capped at 682 px; mobile remains horizontally scrollable.

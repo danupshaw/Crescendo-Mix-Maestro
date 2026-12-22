@@ -12,13 +12,13 @@ from homeassistant.core import callback, Context
 from homeassistant.helpers import entity_registry as er, device_registry as dr, area_registry as ar
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval,async_call_later
-from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status
+from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo_capable,group_volumes,number, safe_art, volume_status, reported_volume
 from .journal_owner import acquire_owner,release_owner
 from .preferences import migrate,appearance_tokens,category_id
 from .queue_adapter import MusicAssistantAdapter,FAVORITE_TYPES
 
 _LOGGER=logging.getLogger(__name__)
-DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive",
+DEFAULTS={"players":{},"theme":"auto","layout":"balanced","density":"adaptive","desktop_columns":3,
           "card_appearance":"classic","step":1,
           "volume_timing":200,"show_paused":True,"paused_timeout":0,"focus_end":"compact",
           "focus_timeout":60,"group_mode":"relative","retention":365,"history_enabled":True,
@@ -39,7 +39,7 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=migrate(deepcopy({k:v for k,v in DEFAULTS.items() if k!="categories"}));self.revision=0;self.settings_lock=asyncio.Lock()
-        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.volume_cache={};self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         saved=await self.store.async_load()
         if saved:
@@ -54,11 +54,14 @@ class Runtime:
                 if await backup.async_load() is None:await backup.async_save(saved)
             self.settings=self.validate_settings(saved.get("settings",{}))
             self.revision=int(saved.get("revision",0));self.backups=saved.get("backups",[]);self.genius_bindings=saved.get("genius_bindings",{})
+            if saved.get("schema",1)<5:
+                backup=Store(self.hass,1,"crescendo.settings.v4-backup",private=True)
+                if await backup.async_load() is None:await backup.async_save(saved)
             if saved.get("schema",1)<4:
                 inventory=self.inventory()
                 for pid,pref in self.settings["players"].items():
                     if "categories" not in pref and pid in inventory:pref["categories"]=inventory[pid]["categories"]
-                await self.persist()
+            if saved.get("schema",1)<5:await self.persist()
         self.owner=await acquire_owner(self.hass,"crescendo",self.history_resolver,retention=self.settings["retention"])
         for event in ("state_changed","entity_registry_updated","device_registry_updated","area_registry_updated"):
             self.unsubs.append(self.hass.bus.async_listen(event,self.changed))
@@ -108,13 +111,25 @@ class Runtime:
             if pref.get("fixed"):c=[x for x in c if x not in ("volume","step")]
             group_members=a.get("group_members") or []
             if not isinstance(group_members,(list,tuple)):group_members=[]
+            volume=reported_volume(a)
+            status=volume_status(a,s,pref.get("fixed",False))
+            if status=="known":
+                self.volume_cache[e.id]=volume
+                # A failed/unconfirmed explicit refresh cannot promote a cached
+                # value. A later authoritative HA report clears the marker.
+                if e.id in self.unconfirmed_volume:
+                    if state and state.last_reported>self.unconfirmed_volume[e.id]:
+                        self.unconfirmed_volume.pop(e.id,None)
+                    else:status="last-known"
+            last=self.volume_cache.get(e.id)
+            if status=="unknown" and last is not None:status="last-known"
             records[e.id]={"id":e.id,"entity":eid,"name":pref.get("name") or a.get("friendly_name") or e.name or e.original_name or eid,
                "platform":e.platform,"area":area.name if area else "Unassigned","area_id":area_id if area else "","state":s,
                "categories":pref.get("categories",[cat["id"] for cat in self.settings["categories"] if cat["id"]==category_id("TV" if a.get("device_class") in ("tv","projector") or m["media_type"] in ("video","movie","tvshow","channel") else "Music")]),
                "icon":pref.get("icon") or ("tv" if a.get("device_class")=="tv" else "speaker"),
                "visible":pref.get("visible",False),"main":pref.get("main",True),"mixer":pref.get("mixer",True),"pinned":pref.get("pinned",False),"order":pref.get("order",1000),
                "maximum":pref.get("maximum",100),"appearance":appearance_tokens(pref.get("card_appearance",self.settings["card_appearance"])),
-               "caps":c,"volume_status":volume_status(a,s,pref.get("fixed",False)),"refreshing":e.id in self.refreshing,"volume":number(a.get("volume_level")),"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
+               "caps":c,"volume_status":status,"refreshing":e.id in self.refreshing,"volume":volume if status=="known" or status=="fixed" else None,"last_volume":last if status in ("last-known","unavailable") else None,"muted":a.get("is_volume_muted") if type(a.get("is_volume_muted")) is bool else None,
                "position":number(a.get("media_position")),"position_at":timestamp(a.get("media_position_updated_at").isoformat() if hasattr(a.get("media_position_updated_at"),"isoformat") else a.get("media_position_updated_at")),
                "state_since":state.last_changed.timestamp() if state else None,"repeat":a.get("repeat"),"shuffle":a.get("shuffle") if type(a.get("shuffle")) is bool else None,
                "sources":[str(x)[:300] for x in (a.get("source_list") or []) if isinstance(x,str)][:100],
@@ -164,6 +179,10 @@ class Runtime:
                 n=number(value[k])
                 if n is None or not limit[0]<=n<=limit[1]:raise ValueError("Invalid "+k)
                 result[k]=int(n)
+        if "desktop_columns" in value:
+            n=number(value["desktop_columns"])
+            if n not in (2,3,4,5,6):raise ValueError("Invalid desktop player columns")
+            result["desktop_columns"]=int(n)
         for k in ("show_paused","history_enabled"):
             if k in value:
                 if type(value[k]) is not bool:raise ValueError("Invalid "+k)
@@ -230,7 +249,7 @@ class Runtime:
                 result[kind].append({"id":id,"name":name,**r})
         return result
     async def persist(self):
-        await self.store.async_save({"schema":4,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
+        await self.store.async_save({"schema":5,"settings":self.settings,"revision":self.revision,"backups":self.backups,"genius_bindings":self.genius_bindings})
     async def resolve_lyrics(self,player):
         from .lyrics_adapter import status
         manual=self.settings["players"].get(player["id"],{}).get("lyrics_sensor")
@@ -276,26 +295,39 @@ class Runtime:
         if not isinstance(ids,list) or len(ids)>200:raise ValueError("Invalid refresh selection")
         inv=self.inventory();now=time.monotonic();targets=[]
         if not self.hass.services.has_service("homeassistant","update_entity"):return []
+        # Prefer missing volume and least recently refreshed identities, not the
+        # first twelve in display order. Manual batches cover typical whole homes;
+        # larger inventories rotate on subsequent requests.
+        eligible=[]
         for pid in dict.fromkeys(ids):
             p=inv.get(pid)
-            if not p or not p["visible"] or not p["mixer"] or p["volume_status"] not in ("known","unknown"):continue
-            if (not manual and p["volume_status"]!="unknown") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<(15 if manual else 300):continue
-            targets.append(p)
-            if len(targets)>=12:break
+            if not p or not p["visible"] or not p["mixer"] or p["volume_status"] not in ("known","unknown","last-known"):continue
+            if (not manual and p["volume_status"]=="known") or pid in self.refreshing or now-self.refresh_last.get(pid,-10000)<(15 if manual else 300):continue
+            eligible.append(p)
+        targets=sorted(eligible,key=lambda p:(self.refresh_last.get(p["id"],-10000),p["volume_status"]=="known"))[:40 if manual else 12]
         async def one(p):
-            pid=p["id"]
-            before=self.hass.states.get(p["entity"])
-            status="unconfirmed"
+            pid=p["id"];status="unconfirmed";before=None
             try:
                 async with self.refresh_sem:
+                    before=self.hass.states.get(p["entity"])
+                    # update_entity invokes AMP's public HA async_update path.
+                    # AMP may schedule the state write after async_update returns.
                     await asyncio.wait_for(self.hass.services.async_call("homeassistant","update_entity",{"entity_id":p["entity"]},blocking=True,context=context),10)
-                after=self.hass.states.get(p["entity"])
-                # An integration may not implement a fresh device query. A state
-                # report is observable evidence, not proof of an upstream poll.
-                if after and before and after.last_reported>before.last_reported and number(after.attributes.get("volume_level")) is not None:
-                    status="reported"
+                    deadline=time.monotonic()+2.5
+                    while True:
+                        after=self.hass.states.get(p["entity"])
+                        if after and (before is None or after.last_reported>before.last_reported) and reported_volume(after.attributes) is not None:
+                            status="reported";break
+                        if time.monotonic()>=deadline:
+                            status="unknown" if not after or reported_volume(after.attributes) is None else "unconfirmed"
+                            break
+                        await asyncio.sleep(.2)
             except Exception:status="failed"
-            finally:self.refreshing.discard(pid);self.notify()
+            finally:
+                if status=="reported":self.unconfirmed_volume.pop(pid,None)
+                elif manual and before is not None and reported_volume(before.attributes) is not None:
+                    self.unconfirmed_volume[pid]=before.last_reported
+                self.refreshing.discard(pid);self.notify()
             return {"id":pid,"status":status}
         tasks=[]
         for p in targets:

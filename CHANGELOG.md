@@ -1,3 +1,10 @@
+## 0.4.1
+
+- Bounded desktop mixer channels and master fader; configurable 2–6 compact columns.
+- Two independent focused players, correct expand and focus semantics, and separate inactive visibility preference.
+- Fair refresh scheduling, delayed report confirmation, last-known volume, LAN-safe Settings creation and semantic dirty-state tracking.
+- Shared wheel scrolling across panels and dialogs.
+
 ## 0.4.0
 
 - Dashboard-embeddable Mixer and Active Players launchers, shared player and popup infrastructure.
