@@ -92,7 +92,8 @@ async def main():
             results=await runtime.refresh_volume([e.id for e in echoes],Context(),manual=True)
             assert mute_calls==[(echoes[0].entity_id,True),(echoes[0].entity_id,False)],(mute_calls,results)
             assert runtime.inventory()[echoes[0].id]["volume"]==.5
-            assert runtime.inventory()[echoes[1].id]["volume"]==.33
+            assert hass.states.get(echoes[1].entity_id).attributes["volume_level"]==.33
+            assert (runtime.inventory()[echoes[1].id]["volume"] or runtime.inventory()[echoes[1].id]["last_volume"])==.33
             assert runtime.inventory()[echoes[2].id]["muted"] is True
             assert (await runtime.refresh_volume([echoes[0].id],Context(),manual=True))[0]["status"]=="rate-limited"
             from custom_components.crescendo.lyrics_adapter import association

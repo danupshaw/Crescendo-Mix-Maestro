@@ -417,4 +417,6 @@ dialog .dialog-message,dialog.player-dialog .dialog-message{position:static;heig
 dialog .dialog-message .toast{position:absolute;top:8px;bottom:auto;left:50%;width:max-content;max-width:calc(100% - 24px);z-index:40;transform:translateX(-50%);overflow-wrap:anywhere}
 dialog .echo-row{padding:4px 4px 6px;scroll-margin:12px}
 dialog input:not([type=range]):not([type=checkbox]),dialog textarea{font-size:16px}
+dialog.dialog-confirm .dialog-message{height:auto}
+dialog.dialog-confirm .dialog-message .toast{position:static;transform:none;width:100%;max-width:100%;margin-bottom:8px}
 `;

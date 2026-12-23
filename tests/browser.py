@@ -252,7 +252,7 @@ try:
   assert page.locator("crescendo-app .save.dirty").count()==1
   page.evaluate("fixture.rejectSave=false")
   page.locator('crescendo-app button[data-action=save-continue]').click()
-  assert page.locator("crescendo-app .shell.view-players").count()==1
+  page.locator("crescendo-app .shell.view-players").wait_for()
   assert page.locator("crescendo-app .grid .player.bubble.density-dense").count()>0
   page.evaluate("fixture.holdCommands=true")
   mute=page.locator('crescendo-app .player[data-card-id="studio-fixture"] button[data-action=mute]')
