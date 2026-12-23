@@ -16,6 +16,7 @@ from .model import history_art,ACTIVE,FEATURE,clean,metadata,timestamp,caps,echo
 from .journal_owner import acquire_owner,release_owner
 from .preferences import migrate,appearance_tokens,category_id
 from .queue_adapter import MusicAssistantAdapter
+from .volume_recovery import alexa_recovery_eligible, recover_alexa_volume
 from .grouping import Consolidation, native_targets
 from .nav_host import defaults as navigation_defaults,validate_navigation
 
@@ -41,7 +42,7 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.media=MusicAssistantAdapter(hass)
         self.store=Store(hass,1,"crescendo.settings",private=True)
         self.settings=migrate(deepcopy({k:v for k,v in DEFAULTS.items() if k!="categories"}));self.revision=0;self.settings_lock=asyncio.Lock()
-        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.manual_refresh_last={};self.refresh_jobs={};self.refresh_results={};self.volume_cache={};self.volume_store=Store(hass,1,"crescendo.volumes",private=True);self.grouping=Consolidation();self.group_timer=None;self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
+        self.genius_bindings={};self.refreshing=set();self.refresh_last={};self.manual_refresh_last={};self.refresh_jobs={};self.refresh_manual_jobs=set();self.recovery_active=set();self.refresh_results={};self.volume_cache={};self.volume_store=Store(hass,1,"crescendo.volumes",private=True);self.grouping=Consolidation();self.group_timer=None;self.unconfirmed_volume={};self.refresh_sem=asyncio.Semaphore(2);self.refresh_tasks=set();self.unsubs=[];self.last_action={};self.backups=[];self.listeners=set();self.notify_cancel=None
     async def start(self):
         cached=await self.volume_store.async_load() or {}
         self.volume_cache={k:v for k,v in cached.items() if isinstance(k,str) and reported_volume({"volume_level":v}) is not None}
@@ -303,6 +304,14 @@ class Runtime:
             try:
                 async with self.refresh_sem:
                     before=self.hass.states.get(p["entity"])
+                    current=self.inventory().get(pid)
+                    if manual and current and alexa_recovery_eligible(current,before) and self.hass.services.has_service("media_player","volume_mute"):
+                        async def set_mute(value):
+                            await self.hass.services.async_call("media_player","volume_mute",{"entity_id":p["entity"],"is_volume_muted":value},blocking=True,context=context)
+                        self.recovery_active.add(pid)
+                        try:status=await recover_alexa_volume(lambda:self.hass.states.get(p["entity"]),set_mute,reported_volume)
+                        finally:self.recovery_active.discard(pid)
+                        return outcome(pid,status)
                     await asyncio.wait_for(self.hass.services.async_call("homeassistant","update_entity",{"entity_id":p["entity"]},blocking=True,context=context),10)
                     deadline=time.monotonic()+4
                     while True:
@@ -319,7 +328,7 @@ class Runtime:
                 if status=="reported":self.unconfirmed_volume.pop(pid,None)
                 elif before is not None and reported_volume(before.attributes) is not None:self.unconfirmed_volume[pid]=before.last_reported
                 self.refresh_results[pid]=status
-                self.refreshing.discard(pid);self.refresh_jobs.pop(pid,None);self.notify()
+                self.refreshing.discard(pid);self.refresh_jobs.pop(pid,None);self.refresh_manual_jobs.discard(pid);self.notify()
             return outcome(pid,status)
         ordered=sorted(dict.fromkeys(ids),key=lambda pid:self.refresh_last.get(pid,-10000))
         for pid in ordered:
@@ -331,9 +340,18 @@ class Runtime:
                 if manual:results.append(outcome(pid,p["volume_status"]))
                 continue
             if pid in self.refresh_jobs:
-                if manual:jobs.append(self.refresh_jobs[pid])
+                if manual:
+                    pending=self.refresh_jobs[pid]
+                    if p.get("platform")=="alexa_media" and pid not in self.refresh_manual_jobs:
+                        async def after_auto(pid=pid,pending=pending):
+                            result=await asyncio.shield(pending)
+                            if result["status"]=="reported":return result
+                            rows=await self.refresh_volume([pid],context,manual=True)
+                            return rows[0] if rows else outcome(pid,"unknown")
+                        jobs.append(asyncio.create_task(after_auto()))
+                    else:jobs.append(pending)
                 continue
-            if not self.hass.services.has_service("homeassistant","update_entity"):
+            if not self.hass.services.has_service("homeassistant","update_entity") and not (manual and alexa_recovery_eligible(p,self.hass.states.get(p["entity"])) and self.hass.services.has_service("media_player","volume_mute")):
                 if manual:results.append(outcome(pid,"unsupported"))
                 continue
             # Manual work never inherits the automatic five-minute cooldown.
@@ -345,7 +363,7 @@ class Runtime:
                 if manual:results.append(outcome(pid,"deferred"))
                 continue
             self.refresh_last[pid]=now
-            if manual:self.manual_refresh_last[pid]=now
+            if manual:self.manual_refresh_last[pid]=now;self.refresh_manual_jobs.add(pid)
             self.refreshing.add(pid);started.append(pid)
             task=self.hass.async_create_background_task(one(p),"crescendo volume refresh")
             self.refresh_jobs[pid]=task;self.refresh_tasks.add(task);task.add_done_callback(self.refresh_tasks.discard);jobs.append(task)
@@ -379,6 +397,7 @@ class Runtime:
     async def command(self,pid,action,value,context):
         p=self.inventory().get(pid)
         if not p or not p["visible"] or p["state"] in ("unavailable","unknown"):raise ValueError("Player unavailable or not configured")
+        if pid in self.recovery_active and action in ("mute","volume","up","down"):raise ValueError("Volume recovery is in progress; retry when it finishes")
         if action=="echo":
             if not p["echo"] or not clean(value,500):raise ValueError("Echo command unavailable")
             data={"entity_id":p["entity"],"media_content_type":"custom","media_content_id":clean(value,500)}

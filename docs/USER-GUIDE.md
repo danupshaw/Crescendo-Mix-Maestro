@@ -26,8 +26,13 @@ Settings → Dashboard integration provides copyable launcher YAML. Register the
 
 ## Desktop and focus
 
-Choose 2–6 desktop compact columns in Player presentation; the higher densities use artwork-led cards without sliders. The thumbtack toggles shared focus and the expand icon only opens controls. Two focused players are allowed; focusing a third replaces the oldest. Keep visible when inactive is a separate player preference. Desktop mixer channels wrap at 130 px and master width is capped at 682 px; mobile remains horizontally scrollable.
+Choose 2–6 desktop compact columns in Player presentation; the higher densities use artwork-led cards with sliders (0.5.1). The thumbtack toggles shared focus and the expand icon only opens controls. Two focused players are allowed; focusing a third replaces the oldest. Keep visible when inactive is a separate player preference. Desktop mixer channels wrap at 130 px and master width is capped at 682 px; all mobile channels wrap onto centered rows (0.5.1).
 
 ## 0.5.0
 
 See [Crescendo Groups, mixer refresh and Navigation Bar Card Integration](V0.5-GUIDE.md). Group presets and Logical Entertainment Systems are inactive; group membership is preserved. Use the stacked layers to reach individual controls. In the mixer, group/category/area selection limits the master to the displayed eligible channels. For an unknown individual volume use its refresh icon, or the mixer-wide refresh. A report from Home Assistant is not necessarily a fresh hardware reading.
+
+
+## 0.5.1
+
+Mixer rows wrap vertically in every presentation. Explicit refresh may mute/unmute an eligible Alexa device whose volume is unknown; the provider may restore 50%. Already-muted devices are excluded. No volume recovery commands run automatically. An unconfirmed unmute is explicitly reported; check the device. The Lyrics and History metadata links use the local Genius slug rules documented in the README; links are best-effort, not proof of the corresponding recording. On physical iOS devices, verify field editing, gesture ownership and popup scroll restoration.

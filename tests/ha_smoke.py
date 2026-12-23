@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)
-        with zipfile.ZipFile(ROOT/"dist/crescendo-0.5.0.zip") as archive:archive.extractall(path)
+        with zipfile.ZipFile(ROOT/"dist/crescendo-0.5.1.zip") as archive:archive.extractall(path)
         (path/"configuration.yaml").write_text("homeassistant:\n  name: Crescendo fixture\nhttp:\n  server_port: 18123\nfrontend:\nlovelace:\n")
         hass=await bootstrap.async_setup_hass(RuntimeConfig(config_dir=tmp))
         assert hass is not None
@@ -23,7 +23,7 @@ async def main():
             entry=result["result"]
             assert entry.state.value=="loaded",entry.state
             data=hass.data["crescendo"]
-            assert data["version"]=="0.5.0"
+            assert data["version"]=="0.5.1"
             runtime=data["runtime"]
             registry=er.async_get(hass)
             entity=registry.async_get_or_create("media_player","fixture","speaker",suggested_object_id="fixture_speaker")
@@ -70,6 +70,31 @@ async def main():
             result=await runtime.refresh_volume(others,Context(),manual=True)
             assert len(result)==20 and all(r["status"]=="reported" for r in result),result
             assert all(runtime.inventory()[pid]["volume"]==.25 for pid in others)
+            # Manual unknown Alexa recovery: mock actual HA service call and
+            # reports; keep known and intentionally muted devices untouched.
+            echoes=[]
+            draft=runtime.snapshot()["settings"]
+            for i in range(3):
+                echo=registry.async_get_or_create("media_player","alexa_media","fixture_echo_"+str(i),suggested_object_id="fixture_echo_"+str(i))
+                hass.states.async_set(echo.entity_id,"idle",{"supported_features":12,"is_volume_muted":i==2,**({"volume_level":.33} if i==1 else {})})
+                draft["players"][echo.id]={"visible":True};echoes.append(echo)
+            await runtime.save(draft,runtime.revision)
+            mute_calls=[]
+            async def mute(call):
+                eid=call.data["entity_id"];value=call.data["is_volume_muted"];mute_calls.append((eid,value))
+                hass.states.async_set(eid,"idle",{"supported_features":12,"is_volume_muted":value,"volume_level":0 if value else .5})
+            async def no_volume(call):pass
+            hass.services.async_register("media_player","volume_mute",mute)
+            hass.services.async_register("homeassistant","update_entity",no_volume)
+            await runtime.refresh_volume([echoes[0].id],Context())
+            await asyncio.gather(*runtime.refresh_tasks)
+            assert not mute_calls
+            results=await runtime.refresh_volume([e.id for e in echoes],Context(),manual=True)
+            assert mute_calls==[(echoes[0].entity_id,True),(echoes[0].entity_id,False)],(mute_calls,results)
+            assert runtime.inventory()[echoes[0].id]["volume"]==.5
+            assert runtime.inventory()[echoes[1].id]["volume"]==.33
+            assert runtime.inventory()[echoes[2].id]["muted"] is True
+            assert (await runtime.refresh_volume([echoes[0].id],Context(),manual=True))[0]["status"]=="rate-limited"
             from custom_components.crescendo.lyrics_adapter import association
             from types import SimpleNamespace
             from unittest.mock import patch

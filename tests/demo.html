@@ -30,7 +30,7 @@ if(params.get("native"))window.history.replaceState(null,"","/crescendo-media/pl
 app.setConfig({view:params.get("view")||"players"});
 app.hass={themes:{darkMode:false},connection:{async subscribeMessage(fn){subscribers.push(fn);return()=>subscribers=subscribers.filter(x=>x!==fn)}},async callWS(msg){
  const p=msg.payload||{};
- if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.5.0",consolidated:window.fixture.consolidated||[]});
+ if(msg.op==="snapshot")return structuredClone({settings,players,revision,backups:[],genius:true,version:"0.5.1",consolidated:window.fixture.consolidated||[]});
  if(msg.op==="history")return history;
  if(msg.op==="history_players")return [...history.flatMap(r=>r.players),{player:"removed-fixture",name:"Former player",area:""}];
  if(msg.op==="queue")return {queue_id:"queue-fixture",items:[{id:"item-1",name:"Original track"},{id:"item-2",name:"Second original track"}],current_id:"item-1",offset:0,total:2,actions:["play","remove","move"]};

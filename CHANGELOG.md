@@ -1,3 +1,11 @@
+## 0.5.1
+
+- Centered wrapping mixer channels, dynamic Mix titles and centered fader/refresh alignment.
+- Explicit eligible Alexa mute/unmute volume recovery; read-only automatic refresh, possible upstream 50% fallback.
+- 33% larger compact card caps, stable volume and metadata regions, full-density sliders, consistent focus/expand and artwork interactions.
+- Genius song/artist/album metadata links, shared keyboard-aware viewport, scroll isolation, circular pending indicators and visible command feedback.
+- No storage schema changes. Persistent backend volume memory engine deferred.
+
 ## 0.5.0
 
 - Crescendo Groups, conservative consolidation, coordinated commands and individual member controls.

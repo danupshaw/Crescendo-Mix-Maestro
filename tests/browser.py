@@ -29,7 +29,7 @@ try:
    if viewport[0]<=420:
     assert page.locator("crescendo-app .nav button").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+1)"),"mobile navigation clipped"
    if name=="mobile-mixer":
-    assert page.locator("crescendo-app .channel").evaluate_all("(els)=>els.slice(0,5).every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+2)"),"five channel target"
+    assert page.locator("crescendo-app .channel").evaluate_all("(els)=>els.every(x=>x.getBoundingClientRect().right<=x.parentElement.getBoundingClientRect().right+2)"),"no horizontal overflow"
    bad=page.locator("crescendo-app button:not(.open)").evaluate_all("""els=>els.filter(x=>{const s=getComputedStyle(x);const r=x.getBoundingClientRect();return r.width>0&&r.height>0&&(Number.parseFloat(s.borderTopLeftRadius)<Math.min(r.width,r.height)/2-1&&s.borderTopLeftRadius!=='50%')}).map(x=>x.textContent)""")
    assert not bad,(name,"button geometry",bad)
    page.screenshot(path=str(ROOT/"docs/screenshots"/((engine+"-" if engine!="chromium" else "")+name+".png")),full_page=full)
@@ -351,7 +351,7 @@ try:
   assert abs(ex.locator(".channel").first.bounding_box()["width"]-130)<1
   page.set_viewport_size({"width":390,"height":844})
   page.wait_for_timeout(300)
-  assert ex.locator(".channel").first.bounding_box()["width"]<100
+  assert ex.locator(".channel").first.bounding_box()["width"]<=114
   ex.locator("dialog button[data-action=close]").click()
   page.close()
   for n in (2,3,4,5,6):
@@ -359,8 +359,8 @@ try:
    cards=page.locator("crescendo-app .grid .player")
    boxes=cards.evaluate_all("els=>els.map(e=>{const r=e.getBoundingClientRect();return {w:r.width,y:r.y}})")
    assert sum(abs(x["y"]-boxes[0]["y"])<2 for x in boxes)==n,(n,boxes)
-   assert max(x["w"] for x in boxes)<=(350 if n<4 else 292 if n==4 else 216 if n==5 else 180)+1
-   assert cards.first.locator("input[data-input=volume]").is_visible()==(n<5)
+   assert max(x["w"] for x in boxes)<=(465.5 if n<4 else 388.36 if n==4 else 287.28 if n==5 else 239.4)+1
+   assert cards.first.locator("input[data-input=volume]").is_visible()
    assert cards.first.locator("button[data-action=focus]").is_visible()
    assert cards.first.locator("button.icon[data-action=open]").is_visible()
    page.close()
@@ -454,6 +454,61 @@ try:
   page.locator('crescendo-app button[data-action=save]').click()
   page.locator("crescendo-app .save:not(.dirty)").wait_for()
   page.locator("crescendo-app .hosted-navigation.top floating-nav-bar").wait_for()
+  page.close()
+  # 0.5.1 uniform cards: preserve dimensions and controls through state changes.
+  page=go((1600,900),"v51-uniform","count=7&cols=5&theme=dark")
+  page.evaluate("""()=>{const p=fixture.players[1];Object.assign(p,{name:'An exceptionally long player name that must not expand its card',title:'Very long recording title repeated repeated repeated',artist:'An extraordinarily long artist name',volume:null,volume_status:'unknown',state:'idle'});fixture.players[1].pinned=true;fixture.notify()}""")
+  cards=page.locator("crescendo-app .grid .player")
+  cards.nth(1).locator(".volume-label").wait_for()
+  dims=cards.evaluate_all("els=>els.map(e=>({w:e.offsetWidth,h:e.offsetHeight}))")
+  assert len({(x["w"],x["h"]) for x in dims})==1,dims
+  assert cards.nth(1).locator("input[data-input=volume]").count()==0
+  assert cards.nth(1).locator("button[data-action=refresh-player]").is_visible()
+  assert cards.first.locator("input[data-input=volume]").is_visible()
+  assert cards.nth(1).locator(".marquee.overflowing").count()>0
+  assert cards.evaluate_all("els=>els.every(e=>{const p=e.querySelector('[data-action=focus]').getBoundingClientRect(),x=e.querySelector('button.icon[data-action=open]').getBoundingClientRect();return x.left>=p.right-1&&Math.abs(x.top-p.top)<2})")
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-uniform-volume.png")))
+  page.close()
+  page=go((390,844),"v51-multirow","view=mixer&count=11")
+  assert page.locator("crescendo-app .master .signature").inner_text()=="All Players Mix"
+  channels=page.locator("crescendo-app .channel")
+  assert channels.evaluate_all("""els=>els.every(e=>{const track=e.querySelector('.vertical .fader-track').getBoundingClientRect(),r=e.querySelector('[data-action=refresh-player]').getBoundingClientRect();return Math.abs(track.x+track.width/2-r.x-r.width/2)<1})""")
+  assert channels.evaluate_all("els=>new Set(els.map(x=>x.offsetTop)).size>1")
+  page.locator("crescendo-app select[data-filter=mixer]").select_option("Active")
+  assert page.locator("crescendo-app .master .signature").inner_text()=="Active Players Mix"
+  page.close()
+  page=go((390,844),"v51-modal","count=12")
+  page.locator("crescendo-app .grid .player").nth(5).scroll_into_view_if_needed()
+  shell=page.locator("crescendo-app .shell")
+  y=shell.evaluate("e=>e.scrollTop")
+  page.locator("crescendo-app .grid .player").nth(5).locator(".art").click()
+  page.locator("crescendo-app .art-mode").wait_for()
+  assert shell.evaluate("e=>getComputedStyle(e).overflowY")=="hidden"
+  page.keyboard.press("Escape")
+  assert abs(shell.evaluate("e=>e.scrollTop")-y)<3
+  page.close()
+  page=go((390,844),"v51-keyboard","")
+  page.locator('crescendo-app [data-card-id="studio-fixture"] button.icon[data-action=open]').click()
+  d=page.locator("crescendo-app dialog")
+  field=d.locator("input[data-echo]")
+  field.fill("Fixture command")
+  page.set_viewport_size({"width":390,"height":450})
+  field.focus();page.wait_for_timeout(450)
+  assert field.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}")
+  d.locator('button[data-action=echo-send]').click()
+  toast=d.locator(".toast")
+  toast.wait_for()
+  assert toast.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}")
+  assert "submitted" in toast.inner_text()
+  page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-keyboard-toast.png")))
+  page.set_viewport_size({"width":390,"height":844})
+  d.locator('button[data-action=lyrics]').click()
+  link=d.locator(".genius-link").first
+  link.wait_for()
+  assert link.get_attribute("href").startswith("https://genius.com/")
+  assert link.evaluate("e=>getComputedStyle(e).textDecorationLine")=="none"
+  page.keyboard.press("Escape")
+  page.keyboard.press("Escape")
   page.close()
   assert not errors,errors
   browser.close()
