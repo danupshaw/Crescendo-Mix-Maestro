@@ -498,7 +498,7 @@ try:
   d.locator('button[data-action=echo-send]').click()
   toast=d.locator(".toast")
   toast.wait_for()
-  assert toast.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}")
+  page.wait_for_function("""()=>{const e=document.querySelector("crescendo-app")?.shadowRoot.querySelector("dialog .toast");if(!e)return false;const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}""")
   assert "submitted" in toast.inner_text()
   page.screenshot(path=str(ROOT/"docs/screenshots"/(engine+"-keyboard-toast.png")))
   page.set_viewport_size({"width":390,"height":844})
